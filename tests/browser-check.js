@@ -193,7 +193,8 @@ try {
     await waitDone(page);
     await page.evaluate(() => window.scrollTo(0, 2500));
     await page.waitForTimeout(300);
-    await page.reload();
+    // The page's own reload: Firefox drops the place of any page a test driver reloads.
+    await Promise.all([page.waitForEvent("load"), page.evaluate(() => location.reload())]);
     await settle(page);
     assert.ok((await page.evaluate(() => scrollY)) > 2000, "a reload keeps the place");
     ok("section links and reloads keep their place on a page that types");
