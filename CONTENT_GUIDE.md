@@ -102,7 +102,7 @@ content/
 - **Folder names** become web addresses, so they must be lowercase words with hyphens:
   `minecraft-adder`, not `Minecraft Adder` or `minecraft_adder`. The `title` in the
   frontmatter is what people see.
-- **Reserved names:** `prereqflow`, `otucalendar`, `satisfactorytools`, `prayercalendar`, `laplaceanalyser` and `cubetrace` can't be top-level folders, because
+- **Reserved names:** `prereqflow`, `otucalendar`, `satisfactorytools`, `prayercalendar`, `laplaceanalyser`, `cubetrace` and `homenote` can't be top-level folders, because
   those addresses already belong to those sites. They're listed under `reservedSlugs`
   in `site.config.yaml`. `fonts`, `icons`, `design` and `js` are used by the site itself.
 
@@ -310,7 +310,7 @@ frontmatter sets the text font for that page.
 ## Colours, themes and the settings button (every site)
 
 Every colour lives in one file: **`public/design/tokens.css`**, the master palette. This
-site, PrereqFlow, OTU Calendar, Satisfactory Tools and Prayer Calendar all load it, so changing a value there
+site and every tool that runs as its own site load it, so changing a value there
 and pushing to `main` restyles all of them once this site deploys.
 
 - `--bg`, `--sheet`, `--card`: backgrounds, from darkest to lightest.
