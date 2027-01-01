@@ -563,7 +563,8 @@ See [Tool buttons](#tool-buttons) above.
 Each block of a page appears as its Markdown being typed, then switches to the finished
 block. The home page types its title once per visit. Content pages type every time, and
 always finish within 3 seconds however long they are. Clicking, pressing a key or
-scrolling finishes it at once.
+scrolling finishes it at once. A link to a section, a reload and the Back button show the
+finished page straight away, so they land where they should.
 
 - **Turn it off for one page:** `animate: false` in the frontmatter. Visitors can also
   switch it off for themselves in the gear menu.

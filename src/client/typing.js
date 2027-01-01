@@ -69,6 +69,18 @@ function start() {
   let startY = null;
   const onScroll = () => startY !== null && Math.abs(window.scrollY - startY) > 2 && finish();
   const skipEvents = ["pointerdown", "keydown", "wheel", "touchstart"];
+  // Finishing moves the page under the finger, so the press that skipped may only open what
+  // was there when it began, never a link that has just appeared in that place.
+  let pressed = null;
+  const control = (e) => e.target.closest?.("a, button, summary, label") ?? null;
+  const guard = (e) => {
+    if (e.type === "pointerdown" && !finished) { pressed = { on: control(e) }; return; }
+    // That press's click, or a later press: the page is finished and still from here on.
+    for (const t of ["pointerdown", "click"]) window.removeEventListener(t, guard, true);
+    if (e.type !== "click" || !pressed || !e.detail) return; // detail 0 is a key, not a press
+    if (control(e) && control(e) !== pressed.on) { e.preventDefault(); e.stopPropagation(); }
+  };
+  for (const t of ["pointerdown", "click"]) window.addEventListener(t, guard, true); // before finish
   skipEvents.forEach((e) => window.addEventListener(e, finish, { passive: true, capture: true }));
   window.addEventListener("scroll", onScroll, { passive: true });
   function removeSkip() {
