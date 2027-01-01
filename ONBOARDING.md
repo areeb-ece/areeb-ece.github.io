@@ -26,6 +26,7 @@ Top MCP Servers:
 - [ ] PrayerCalendar — https://github.com/areeb-ece/PrayerCalendar
 - [ ] LaplaceAnalyser — https://github.com/areeb-ece/LaplaceAnalyser
 - [ ] CubeTrace — https://github.com/areeb-ece/CubeTrace
+- [ ] HomeNote — https://github.com/areeb-ece/HomeNote
 
 ### MCP Servers to Activate
 - None needed yet.
