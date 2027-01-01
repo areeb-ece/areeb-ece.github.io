@@ -184,9 +184,65 @@ try {
     await page.waitForFunction(() => document.documentElement.classList.contains("typed"), null, { timeout: 300 });
     ok("skip: a click during typing finishes the page at once");
 
+    // a link to a section, and a reload further down, land where they should
+    await page.goto(base + "/projects/alu/#the-critical-path");
+    await settle(page);
+    const top = () => page.$eval("#the-critical-path", (h) => Math.round(h.getBoundingClientRect().top));
+    assert.ok(Math.abs(await top()) < 120, `the section is at the top of the window (${await top()} px)`);
+    await page.goto(base + "/projects/alu/");
+    await waitDone(page);
+    await page.evaluate(() => window.scrollTo(0, 2500));
+    await page.waitForTimeout(300);
+    // The page's own reload: Firefox drops the place of any page a test driver reloads.
+    await Promise.all([page.waitForEvent("load"), page.evaluate(() => location.reload())]);
+    await settle(page);
+    assert.ok((await page.evaluate(() => scrollY)) > 2000, "a reload keeps the place");
+    ok("section links and reloads keep their place on a page that types");
+
     // the parked cursor
     assert.ok(await page.$(".main .cursor.idle"), "the cursor stays, blinking, after the last block");
     await ctx.close();
+  }
+
+  // ── a tap that skips the typing opens only what was there to be tapped ─
+  {
+    const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, ...(IS_CHROMIUM && { isMobile: true }) };
+    for (const url of ["/", "/tools/", "/projects/", "/tools/prereqflow-notes/"]) {
+      // where the page's links will be once it's finished
+      const still = await context({ ...phone, reducedMotion: "reduce" });
+      const final = await still.newPage();
+      await final.goto(base + url);
+      await settle(final);
+      const spots = await final.$$eval(".main a", (as) => as.map((a) => a.getBoundingClientRect()).filter((r) => r.top > 320 && r.bottom < innerHeight && r.width > 40).map((r) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 })));
+      assert.ok(spots.length, `${url} has links to tap`);
+      await still.close();
+      const ctx = await context(phone);
+      const page = await ctx.newPage();
+      await page.goto(base + url, { waitUntil: "commit" });
+      await page.waitForFunction(() => document.documentElement.classList.contains("typing-started"));
+      const at = spots.at(-1);
+      const unseen = await page.evaluate(({ x, y }) => !document.elementFromPoint(x, y)?.closest("a"), at);
+      assert.ok(unseen, `${url}: nothing to tap there yet`);
+      await page.touchscreen.tap(at.x, at.y);
+      await page.waitForTimeout(400);
+      assert.equal(page.url(), base + url, `${url}: the tap only skipped`);
+      assert.ok(await page.evaluate(() => document.documentElement.classList.contains("typed")));
+      // and the next tap is an ordinary one
+      await page.evaluate(() => addEventListener("click", (e) => { window.__through = !e.defaultPrevented; e.preventDefault(); }));
+      await page.touchscreen.tap(at.x, at.y);
+      await page.waitForTimeout(200);
+      assert.equal(await page.evaluate(() => window.__through), true, `${url}: the next tap works`);
+      await ctx.close();
+    }
+    // a link that is already showing still works on the first click
+    const ctx = await context();
+    const page = await ctx.newPage();
+    await page.goto(base + "/projects/alu/", { waitUntil: "commit" });
+    await page.waitForFunction(() => document.documentElement.classList.contains("typing-started"));
+    await page.click(".side .wordmark");
+    await page.waitForURL(base + "/");
+    await ctx.close();
+    ok("skip: a tap never opens a link that wasn't showing yet, and links that were still work");
   }
 
   // ── reduced motion and no JS show the final page immediately ──────────
@@ -197,6 +253,13 @@ try {
       await page.goto(base + url, { waitUntil: "domcontentloaded" });
       const s = await page.evaluate(() => ({ typing: document.documentElement.classList.contains("typing"), hidden: [...document.querySelectorAll(".main .b")].filter((b) => b.getBoundingClientRect().width <= 1).length, pre: document.querySelectorAll("pre.typing").length }));
       assert.deepEqual(s, { typing: false, hidden: 0, pre: 0 }, `${label} ${url}`);
+    }
+    if (!opts.reducedMotion) {
+      await page.setViewportSize({ width: 390, height: 844 });
+      const over = await page.evaluate(() => { const h = document.querySelector(".main h1"); h.scrollIntoView({ block: "center" }); const r = h.getBoundingClientRect(); return document.elementFromPoint(r.left + 20, r.top + r.height / 2)?.closest(".side, h1")?.tagName; });
+      assert.equal(over, "H1", "the page tree doesn't cover the page on a phone");
+      assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector(".side"), "::after").display), "none", "nor dim it");
+      assert.ok(await page.isVisible('.tree [data-slug="projects"]'), "and the pages can still be reached");
     }
     ok(`${label}: final content shows immediately`);
     await ctx.close();

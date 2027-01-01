@@ -17,7 +17,11 @@
   // The settings panel can turn the typing effect (or all motion) off.
   var design = window.SiteDesign && window.SiteDesign.settings;
   var off = design && (!design.typing || !design.motion);
-  if (mode === "none" || reduce || off || (mode === "home" && typedHome)) return;
+  // A page that types is one screen tall until it's done, so the browser has nowhere to
+  // scroll to: a link to a section, a reload and Back show the finished page instead.
+  var nav = window.performance && performance.getEntriesByType && performance.getEntriesByType("navigation")[0];
+  var placed = location.hash.length > 1 || (nav && nav.type !== "navigate");
+  if (mode === "none" || reduce || off || placed || (mode === "home" && typedHome)) return;
 
   root.classList.add("typing");
   // Safety net, not an animation timing: if the animation script never starts

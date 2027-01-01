@@ -100,3 +100,10 @@
   .main { padding: var(--sp-2) var(--sp-2) var(--sp-8); }
   .sheet { --sheet-pad: clamp(18px, 5.5cqi, 32px); border-radius: var(--r); }
 }
+
+/* Without JavaScript nothing can open or close the drawer, so the pages are listed above the page. */
+@media (max-width: 759px) and (scripting: none) {
+  .side { position: static; flex-wrap: wrap; }
+  .side::after, .rail-btn { display: none; }
+  .side-nav { position: static; width: 100%; padding: 0 0 var(--sp-3); background: none; box-shadow: none; }
+}
