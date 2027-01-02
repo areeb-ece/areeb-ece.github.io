@@ -2,10 +2,13 @@
 title: OTU Calendar
 description: Ontario Tech course schedules as calendar files and clean schedule images.
 bannerAlt: "OTU Calendar's week preview of the fictional sample schedule, with lectures and a lab laid out by day"
-order: 20
+bannerCaption: "The week preview, with a fictional sample schedule."
+order: 10
+live: https://areeb-ece.github.io/otucalendar/
+code: https://github.com/areeb-ece/otucalendar
+group: ontario-tech
+passes: courses
 ---
-
-::tool{live="https://areeb-ece.github.io/otucalendar/" name="OTU/CALENDAR" repo="https://github.com/areeb-ece/otucalendar"}
 
 OTU Calendar imports a course schedule from Ontario Tech's Schedule Details page and
 turns it into a calendar file (`.ics`) and a cleaner image of the schedule. I made it so

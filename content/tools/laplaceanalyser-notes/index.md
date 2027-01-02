@@ -2,10 +2,12 @@
 title: Laplace Analyser
 description: Differential equations through the Laplace transform, down to the integral behind each value.
 bannerAlt: "Laplace Analyser's picture of a damped sinusoid: the surface of its transform over the s-plane with a spike at each pole, the signal in time, the pole-zero map with the region where the integral converges, and the integral added tip to tail up to F(s)"
-order: 38
+bannerCaption: "A damped sinusoid: its transform over the s-plane, the signal in time, the pole-zero map, and the integral added up to $F(s)$."
+order: 60
+live: https://areeb-ece.github.io/LaplaceAnalyser/
+code: https://github.com/areeb-ece/LaplaceAnalyser
+group: browser
 ---
-
-::tool{live="https://areeb-ece.github.io/LaplaceAnalyser/" name="LAPLACE/ANALYSER" repo="https://github.com/areeb-ece/LaplaceAnalyser"}
 
 Laplace Analyser visualizes differential equations through the Laplace transform,
 including the integrand and the integral behind each value, with many examples from

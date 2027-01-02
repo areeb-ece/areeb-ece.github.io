@@ -1,0 +1,43 @@
+---
+/* A write-up's contents, three ways: in the margin from 1120 px, as the bar below that, and
+ * as the list the bar opens. Without a script the bar is a link to that list, which then
+ * sits at the end of the page; src/client/page.js makes it a button and the list a sheet. */
+import { loadSite } from "../lib/site.ts";
+import { contactItems, outLink } from "../lib/links.ts";
+import type { Block } from "../lib/markdown/pipeline.ts";
+import type { Page } from "../lib/tree.ts";
+
+interface Props {
+  part: "rail" | "bar";
+  heads: NonNullable<Block["heading"]>[];
+  next: Page | null;
+  code?: string;
+}
+const { part, heads, next, code } = Astro.props;
+const { config } = await loadSite();
+const codeLink = code && outLink(code.startsWith("https://github.com/") ? "Code on GitHub" : "Code", code);
+const contact = contactItems(config.contact);
+---
+{part === "rail" ? (
+  <nav class="rail" aria-label="In this write-up">
+    <ol class="toc">{heads.map((h) => <li><span class="seg" aria-hidden="true"></span><a href={`#${h.id}`}>{h.short ?? <Fragment set:html={h.html} />}</a></li>)}</ol>
+    <ul class="ways">
+      {next && <li><a href={next.url}>Next: {next.fm.title}</a></li>}
+      {codeLink && <li set:html={codeLink} />}
+      {contact.length > 0 && <li><a href="#contact">Contact</a></li>}
+    </ul>
+  </nav>
+) : (
+  <Fragment>
+    <div class="bar"><a href="#contents-list"><span class="wire" aria-hidden="true">{heads.map(() => <b></b>)}</span><span class="where">In this write-up</span><span class="open">Contents</span></a></div>
+    <nav class="sheet" id="contents-list" aria-label="In this write-up, and where to go next">
+      <div class="hd"><b>In this write-up</b></div>
+      <ol class="toc">{heads.map((h) => <li><span class="seg" aria-hidden="true"></span><a href={`#${h.id}`}>{h.short ?? <Fragment set:html={h.html} />}</a></li>)}</ol>
+      <ul class="ways">
+        {next && <li><a href={next.url}>Next: {next.fm.title}</a></li>}
+        {codeLink && <li set:html={codeLink} />}
+        {contact.map((c) => <li set:html={c} />)}
+      </ul>
+    </nav>
+  </Fragment>
+)}

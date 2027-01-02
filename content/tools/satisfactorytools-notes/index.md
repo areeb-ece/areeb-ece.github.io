@@ -2,10 +2,12 @@
 title: Satisfactory Tools
 description: Production planners and calculators for Satisfactory, a factory building game.
 bannerAlt: "Satisfactory Tools' production planner: a factory diagram of smelters, constructors and assemblers, with one machine's inputs and outputs traced"
-order: 30
+bannerCaption: "The production planner, with one machine's inputs and outputs traced."
+order: 40
+live: https://areeb-ece.github.io/satisfactorytools/
+code: https://github.com/areeb-ece/satisfactorytools
+group: browser
 ---
-
-::tool{live="https://areeb-ece.github.io/satisfactorytools/" name="SATISFACTORY/TOOLS" repo="https://github.com/areeb-ece/satisfactorytools"}
 
 A collection of planners and calculators for [Satisfactory](https://www.satisfactorygame.com/),
 a factory building game. I made it to automate planning production lines, which is

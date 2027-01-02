@@ -134,7 +134,7 @@ export function buildTree(input: TreeInput): Tree {
       const path = resolveAsset(p.dir, p.fm.banner);
       if (!assets.has(path)) throw new ContentError(p.file, `banner "${p.fm.banner}" doesn't exist (looked for ${path}).`);
       p.banner = path;
-    } else {
+    } else if (p.fm.banner !== false) {
       const ext = BANNER_EXTS.find((e) => assets.has(`${p.dir}/banner.${e}`));
       p.banner = ext ? `${p.dir}/banner.${ext}` : null;
     }
@@ -179,11 +179,31 @@ export function normalize(path: string): string {
   return out.join("/");
 }
 
-/** Pages a visitor can browse to from the sidebar or an automatic list. */
+/** Pages a visitor can browse to from the header or an automatic list. */
 export const listed = (pages: Page[]) => pages.filter((p) => !p.fm.hidden);
 
-export function ancestors(p: Page): Page[] {
-  const out: Page[] = [];
-  for (let q = p.parent; q; q = q.parent) out.unshift(q);
-  return out;
+/** Finds a page by an address written in a page or the config: "/projects/alu/", "projects/alu". */
+export const pageAt = (tree: Tree, address: string) => tree.bySlug.get(normalize(address.split("#")[0]));
+
+/** Checks the fields that name other things: `next` a page, `group` a group in site.config.yaml. */
+export function checkFields(tree: Tree, groups: string[], warn: (message: string) => void) {
+  for (const p of tree.bySlug.values()) {
+    const { next, group } = p.fm;
+    if (next && !pageAt(tree, next)) throw new ContentError(p.file, `next points to "${next}", but there is no page at that address. Write it like /projects/alu/.`);
+    if (group && !groups.includes(group)) {
+      throw new ContentError(p.file, `group "${group}" isn't in groups in site.config.yaml (have: ${groups.join(", ") || "none"}).`);
+    }
+    const marked = listed(p.children).filter((c) => c.fm.marked);
+    if (marked.length > 1) warn(`${marked.map((c) => c.file).join(" and ")} both say marked: true. Only the first in page order, ${marked[0].slug}, is marked.`);
+  }
+}
+
+/** The write-up to read after this one: `next`, or the one after it among the same pages, and the first after the last. */
+export function nextPage(tree: Tree, page: Page): Page | null {
+  if (page.fm.next) return pageAt(tree, page.fm.next)!;
+  if (page.parent?.fm.children !== "log") return null;
+  const around = listed(page.parent.children).filter((p) => p.fm.status !== "planned");
+  const at = around.indexOf(page);
+  const next = around[(at + 1) % around.length];
+  return at < 0 || next === page ? null : next;
 }

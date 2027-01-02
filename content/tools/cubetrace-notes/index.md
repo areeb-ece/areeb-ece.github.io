@@ -2,10 +2,12 @@
 title: Cube Trace
 description: "Rubik's cube algorithms, turn by turn: which pieces each move carries and where they go."
 bannerAlt: "Cube Trace partway through an F2L case: the 3D cube with its right layer turning, the pieces that matter in colour and the rest grey, a hatched piece out of place and a dashed outline of the slot it left, beside the unfolded net with arrows showing where the turning stickers go"
-order: 39
+bannerCaption: "Partway through an F2L case, with the pieces that matter in colour."
+order: 70
+live: https://areeb-ece.github.io/CubeTrace/
+code: https://github.com/areeb-ece/CubeTrace
+group: browser
 ---
-
-::tool{live="https://areeb-ece.github.io/CubeTrace/" name="CUBE/TRACE" repo="https://github.com/areeb-ece/CubeTrace"}
 
 Cube Trace teaches the beginner method and CFOP by tracking pieces, not stickers,
 through every turn of an algorithm. You see how an algorithm takes the solved part of

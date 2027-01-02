@@ -1,0 +1,21 @@
+---
+import type { Segment } from "../lib/log.ts";
+
+interface Props {
+  segments: Segment[];
+  /** An id for the first segment, for links to a section this page used to have. */
+  firstId?: string;
+}
+const { segments, firstId } = Astro.props;
+const look = { built: "", building: "settling", planned: "idle" };
+---
+{segments.map((s, i) => (
+  <section class:list={["log", segments[i + 1] && !segments[i + 1].label && "more"]} id={i === 0 ? firstId : undefined}>
+    <span class:list={["seg", s.marked ? "on" : look[s.state]]} aria-hidden="true"></span>
+    <span class="lab" aria-hidden="true" set:html={s.label} />
+    <div class="body">
+      {s.label && <h2 id={s.id} set:html={s.label} />}
+      <Fragment set:html={s.html} />
+    </div>
+  </section>
+))}

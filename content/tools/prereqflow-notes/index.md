@@ -2,10 +2,12 @@
 title: PrereqFlow
 description: Course structures and prerequisite trees, with the courses open to you next.
 bannerAlt: "PrereqFlow showing the Electrical Engineering program map, with one course's prerequisites and the courses it unlocks traced"
-order: 10
+bannerCaption: "The Electrical Engineering map, with what one course needs and unlocks traced."
+order: 30
+live: https://areeb-ece.github.io/prereqflow/
+code: https://github.com/areeb-ece/prereqflow
+group: ontario-tech
 ---
-
-::tool{live="https://areeb-ece.github.io/prereqflow/" name="PREREQ/FLOW" repo="https://github.com/areeb-ece/prereqflow"}
 
 PrereqFlow maps a program's course structure and the prerequisite tree behind every
 course. Mark the courses you've completed and it shows what's open to you next. I made

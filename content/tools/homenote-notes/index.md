@@ -2,15 +2,20 @@
 title: Home Note
 description: Music theory and ear training as one 32-week course, from no theory to working out songs by ear.
 bannerAlt: "A song written down by ear in Home Note and marked: four bars of melody, bass and chords as numbers and numerals, every entry ticked except one melody note, which shows what it was"
-order: 39.5
+bannerCaption: "A song written down by ear and marked: every entry ticked except one melody note, which shows what it was."
+order: 80
+live: https://areeb-ece.github.io/HomeNote/
+code: https://github.com/areeb-ece/HomeNote
+group: browser
 ---
-
-::tool{live="https://areeb-ece.github.io/HomeNote/" name="HOME/NOTE" repo="https://github.com/areeb-ece/HomeNote"}
 
 Home Note is a 32-week course for someone who plays a bit of guitar or keyboard. It starts
 from no theory at all and ends with working out an unfamiliar song by ear and explaining
 why its chords work. Press Start and it runs the day's session: lessons, drills, tests and
 review, in the order the course needs them. It runs entirely in the browser.
+
+I made it largely as ==a low-commitment daily practice==, to slowly build ear training and
+basic theory while I work on my technical guitar skills.
 
 - Sessions of 5, 20, 30, 50 or 70 minutes, and a placement test for starting later than week 1
 - 84 lessons, each in five steps: hear it, sing it, play it, name it, write it

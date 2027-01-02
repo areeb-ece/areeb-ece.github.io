@@ -6,8 +6,9 @@ const Schema = z.strictObject({
   title: z.string({ error: "title must be text" }).min(1, "title can't be empty"),
   description: z.string().optional(),
   order: z.number({ error: "order must be a number, like 10" }).optional(),
-  banner: z.string().optional(),
+  banner: z.union([z.string(), z.literal(false)], { error: "banner must be the path of an image, or false to show none" }).optional(),
   bannerAlt: z.string().optional(),
+  bannerCaption: z.string().optional(),
   bannerCredit: z.string().optional(),
   font: z.string().optional(),
   date: z
@@ -15,10 +16,20 @@ const Schema = z.strictObject({
     .transform((d) => (d instanceof Date ? d.toISOString().slice(0, 10) : d))
     .pipe(z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "date must look like 2026-09-14"))
     .optional(),
-  children: z.enum(["cards", "list", "none"], { error: "children must be cards, list or none" }).default("cards"),
+  children: z.enum(["cards", "list", "none", "log", "groups"], { error: "children must be cards, list, none, log or groups" }).default("cards"),
+  status: z.enum(["built", "building", "planned"], { error: "status must be built, building or planned" }).default("built"),
+  roadmap: z.boolean({ error: "roadmap must be true or false" }).default(false),
+  marked: z.boolean({ error: "marked must be true or false" }).default(false),
+  next: z.string().optional(),
+  live: z.string().regex(/^https:\/\/\S+$/, "live must be a full address starting with https://").optional(),
+  code: z.string().regex(/^https:\/\/\S+$/, "code must be a full address starting with https://").optional(),
+  group: z.string().optional(),
+  passes: z.string().optional(),
+  contents: z.boolean({ error: "contents must be true or false" }).default(true),
   hidden: z.boolean({ error: "hidden must be true or false" }).default(false),
   draft: z.boolean({ error: "draft must be true or false" }).default(false),
-  animate: z.boolean({ error: "animate must be true or false" }).default(true),
+  // From when pages typed themselves out. Still accepted, so an old page builds; it does nothing.
+  animate: z.boolean({ error: "animate must be true or false" }).optional(),
 });
 
 export type Frontmatter = z.infer<typeof Schema>;

@@ -1,14 +1,14 @@
 ---
 title: A 16-bit adder in Minecraft
 description: A 16-bit ripple-carry adder built in Minecraft from 16 full adders.
-order: 10
+order: 20
 bannerAlt: A tall Minecraft build of red, green and blue wiring over a village, the 16-bit adder
 ---
 
-**Video: [youtu.be/2WGSphOPp9c](https://youtu.be/2WGSphOPp9c)**
-
 A 16-bit adder built in Minecraft: 16 full adders in sequence, each passing its carry to
 the next. It adds two numbers from 0 to 65,535.
+
+[Watch it on YouTube](https://youtu.be/2WGSphOPp9c)
 
 ## Adding in binary
 
@@ -53,7 +53,7 @@ The carry reads as: carry out if $A$ and $B$ are both 1, or if exactly one of th
 and there's a carry coming in. That makes five gates: two XORs for the sum, and two ANDs
 and an OR for the carry. The first XOR, $A \oplus B$, is shared by both outputs.
 
-![Full adder schematic: A and B feed an XOR gate and an AND gate; the XOR's output and Cin feed a second XOR, which gives S, and a second AND; both ANDs feed an OR gate, which gives Cout](./full-adder.svg "The full adder: two XORs make the sum, two ANDs and an OR make the carry (orange).")
+![Full adder schematic: A and B feed an XOR gate and an AND gate; the XOR's output and Cin feed a second XOR, which gives S, and a second AND; both ANDs feed an OR gate, which gives Cout](./full-adder.svg "The full adder: two XORs make the sum, two ANDs and an OR make the carry (orange)."){wide}
 
 ## Sixteen in a row
 
@@ -84,4 +84,4 @@ gate takes game ticks to switch, so the ripple is slow enough to see. Faster add
 The largest sum, $65{,}535 + 65{,}535 = 131{,}070$, needs 17 bits, so the last carry-out,
 $C_{16}$, is the sum's 17th bit.
 
-![The whole adder in a Minecraft world: a tower of red, green and blue wiring on a hill above a village](./tower.webp "The adder in the world.")
+![The whole adder in a Minecraft world: a tower of red, green and blue wiring on a hill above a village](./tower.webp "The adder in the world."){wide}

@@ -1,14 +1,18 @@
 ---
 import Base from "../layouts/Base.astro";
+import Out from "../components/Out.astro";
+import { loadSite } from "../lib/site.ts";
+import { listed } from "../lib/tree.ts";
+
+const { tree } = await loadSite();
+const places = listed(tree.roots);
 ---
-<Base title="Not found">
-  <article class="page notfound sheet">
-    <header class="ph">
-      <p class="crumbs lbl">404</p>
+<Base title="Nothing here">
+  <div class="page">
+    <div class="flow">
       <h1>Nothing here.</h1>
-    </header>
-    <div class="prose">
-      <p>That page doesn't exist, or it moved. Try the sidebar, or go back to the <a href="/">home page</a>.</p>
+      <p class="lead">Try {places.map((p, i) => <Fragment>{i > 0 && ", "}<a href={p.url}>the {p.fm.title.toLowerCase()}</a></Fragment>)}{places.length > 0 && ", or "}<a href="/">start from the top</a>.</p>
+      <Out />
     </div>
-  </article>
+  </div>
 </Base>

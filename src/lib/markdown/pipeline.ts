@@ -4,28 +4,32 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import remarkDirective from "remark-directive";
 import remarkRehype from "remark-rehype";
-import rehypeKatex from "rehype-katex";
 import rehypeStringify from "rehype-stringify";
-import type { Root as MdRoot, RootContent as MdNode } from "mdast";
-import type { Root as HRoot, RootContent as HNode, Element } from "hast";
+import type { Root as MdRoot } from "mdast";
+import type { Root as HRoot, Element, ElementContent } from "hast";
 import { ContentError } from "../errors.ts";
 import { esc, slugger } from "../html.ts";
 import { normalize, type Page } from "../tree.ts";
-import type { ImageInfo } from "../card.ts";
-import { toolLinksHtml, toolLinksProblem } from "../tool-links.ts";
+import { brokenBox, diagramFigure, imageFigure, strip, type ImageInfo } from "../figure.ts";
+import { ARROW, leaves, linkLine } from "../links.ts";
+import { toolButtons, toolProblem } from "../tool-links.ts";
+import { applyMarks, headingSettings, imageSettings } from "./marks.ts";
+import { hasMath, renderMath } from "./math.ts";
+import { settleTable } from "./settle.ts";
+import { parseMeta } from "./meta.ts";
 
 export interface Block {
-  /** The block's Markdown, exactly as written in the file. */
-  src: string;
+  /** The element this block became: "p", "h2", "figure", "ul"… */
+  tag: string;
   html: string;
-  /** What the typing animation should do once the source is typed. */
-  kind: "text" | "media";
+  /** Does it hold ==marked words==? */
+  marked: boolean;
+  /** Headings only. */
+  heading?: { depth: number; id: string; html: string; text: string; short?: string; state?: "built" | "building" | "planned" };
 }
 
-export interface Rendered {
-  blocks: Block[];
-  hasMath: boolean;
-}
+/** A diagram drawn to SVG, or what went wrong. */
+export type Drawing = { svg: string } | { error: string };
 
 export interface RenderDeps {
   /** Repo-relative path of the file, for error messages. */
@@ -34,40 +38,27 @@ export interface RenderDeps {
   dir: string;
   /** URL of the page being rendered ("/" for home.md), for relative card paths. */
   url: string;
+  /** Top-level addresses that belong to other sites. */
+  reserved?: string[];
   findPage(slug: string): Page | undefined;
   image(path: string): ImageInfo | undefined;
-  card(page: Page): string;
-  /** Highlighted <pre> for a fenced code block. */
+  /** Highlighted figure for a fenced code block. */
   code?(code: string, lang: string | null, meta: string | null): Element;
-  /** Inline SVG markup for mermaid / wavedrom fences. */
-  diagram?(kind: "mermaid" | "wavedrom", code: string): string;
+  /** Draws mermaid / wavedrom fences. */
+  diagram?(kind: "mermaid" | "wavedrom", code: string): Drawing;
+  /** Something the build should mention without stopping. */
+  warn?(message: string): void;
 }
 
 const parser = unified().use(remarkParse).use(remarkGfm).use(remarkMath).use(remarkDirective);
 
-/**
- * Gives a diagram's <svg> a minimum width, so shrinking it to fit the column never takes
- * its text below about 10px: Mermaid draws text at 14px (floor 0.75 of its natural width),
- * WaveDrom at 11px in viewBox units (floor 0.95 of the viewBox width). Past that the figure
- * scrolls. Error boxes and anything else pass through untouched.
- */
-export function legibleWidth(svg: string): string {
-  if (!svg.startsWith("<svg")) return svg;
-  return svg.replace(/^<svg\b[^>]*>/, (open) => {
-    const mermaid = /style="max-width: ([\d.]+)px;"/.exec(open);
-    if (mermaid) return open.replace(mermaid[0], `style="max-width: ${mermaid[1]}px; min-width: ${Math.round(+mermaid[1] * 0.75)}px;"`);
-    const box = /viewBox="[\d.-]+ [\d.-]+ ([\d.]+) [\d.]+"/.exec(open);
-    if (box && !/\sstyle=/.test(open)) return open.replace(/^<svg/, `<svg style="min-width: ${Math.round(+box[1] * 0.95)}px;"`);
-    return open;
-  });
-}
+export const parseMarkdown = (body: string): MdRoot => parser.parse(body);
 
-export function parseMarkdown(body: string): MdRoot {
-  return parser.parse(body);
-}
-
-const lineOf = (n: { position?: { start: { line: number } } }) => n.position?.start.line ?? 0;
-const raw = (value: string): HNode => ({ type: "raw", value }) as unknown as HNode;
+type Placed = { position?: { start: { line: number } } };
+const raw = (value: string) => ({ type: "raw", value }) as unknown as ElementContent;
+const el = (tagName: string, properties: Record<string, any>, children: ElementContent[] = []): Element => ({ type: "element", tagName, properties, children });
+const text = (value: string): ElementContent => ({ type: "text", value });
+const blank = (n: any) => n.type === "text" && !n.value.trim();
 
 /** Resolves a card's `to` (absolute "/projects/x" or relative "../x") to a page slug. */
 export function resolveTo(to: string, fromUrl: string): string {
@@ -75,122 +66,156 @@ export function resolveTo(to: string, fromUrl: string): string {
   return normalize(path.split("#")[0]);
 }
 
-export function renderMarkdown(body: string, deps: RenderDeps): Rendered {
-  const mdast = parseMarkdown(body);
-  let hasMath = false;
-  const slug = slugger();
-  const where = (n: { position?: { start: { line: number } } }) => `${deps.file}:${lineOf(n)}`;
-  const srcOf = (n: MdNode) => body.slice(n.position!.start.offset!, n.position!.end.offset!);
+/** Headings read "Clocked adder *(in progress)*" while a project is being built. */
+export const IN_PROGRESS = /\s*\(in progress\)\s*$/i;
 
-  const cardFor = (node: { attributes?: Record<string, string | null | undefined> | null; position?: any }) => {
+export interface Heading { depth: number; id: string; text: string }
+
+/** A page's headings with their ids, without drawing the page: how Projects reads the roadmap. */
+export function headingsOf(body: string): Heading[] {
+  const slug = slugger();
+  const out: Heading[] = [];
+  const visit = (n: any) => {
+    if (n.type === "heading") {
+      applyMarks(n);
+      headingSettings(n, () => undefined as never);
+      const t = toText(n);
+      out.push({ depth: n.depth, id: slug(t), text: t });
+    } else (n.children ?? []).forEach(visit);
+  };
+  visit(parseMarkdown(body));
+  return out;
+}
+
+export function renderMarkdown(body: string, deps: RenderDeps): Block[] {
+  const mdast = parseMarkdown(body);
+  applyMarks(mdast as any);
+  const warn = deps.warn ?? (() => {});
+  const slug = slugger();
+  const where = (n: Placed) => `${deps.file}:${n.position?.start.line ?? 0}`;
+  const fail = (n: Placed) => (msg: string): never => { throw new ContentError(where(n), msg); };
+  const headings = new Map<string, NonNullable<Block["heading"]>>();
+
+  const lineFor = (node: { attributes?: Record<string, string | null | undefined> | null } & Placed) => {
     const to = node.attributes?.to;
-    if (!to) throw new ContentError(where(node), 'a card needs a target, like ::card{to="/projects/my-thing"}');
+    if (!to) return fail(node)('a card needs a target, like ::card{to="/projects/my-thing"}');
     const target = resolveTo(to, deps.url);
     const page = deps.findPage(target);
-    if (!page) {
-      throw new ContentError(where(node), `card points to "${to}", but there is no page at /${target}/. Check the folder name, or create the page first.`);
-    }
-    return deps.card(page);
+    if (!page) return fail(node)(`card points to "${to}", but there is no page at /${target}/. Check the folder name, or create the page first.`);
+    return raw(linkLine(page));
   };
 
-  const imageFor = (url: string, alt: string, n: any) => {
+  const imageAt = (url: string, n: Placed): ImageInfo => {
     if (/^[a-z]+:/i.test(url) || url.startsWith("//")) {
-      throw new ContentError(where(n), `image "${url}" is on another website. Save it next to this page and link it as ./name.png (the site's security policy only loads its own images).`);
+      return fail(n)(`image "${url}" is on another website. Save it next to this page and link it as ./name.png (the site's security policy only loads its own images).`);
     }
     const path = url.startsWith("/") ? normalize(url) : normalize(`${deps.dir}/${decodeURI(url)}`);
-    const info = deps.image(path);
-    if (!info) throw new ContentError(where(n), `image "${url}" doesn't exist (looked for ${path}).`);
-    return `<img src="${esc(info.src)}" width="${info.width}" height="${info.height}" alt="${esc(alt)}" loading="lazy" decoding="async">`;
+    return deps.image(path) ?? fail(n)(`image "${url}" doesn't exist (looked for ${path}).`);
   };
+
+  const caption = (md: string | null | undefined) => (md ? renderInline(md, deps) : "");
 
   const hast = unified()
     .use(remarkRehype, {
       allowDangerousHtml: true,
       footnoteLabel: "Footnotes",
+      footnoteLabelProperties: { className: ["vh"] },
+      footnoteBackContent: "Back",
+      footnoteBackLabel: (i: number) => `Back to the text, from footnote ${i + 1}`,
       handlers: {
         code(state, node) {
           const lang = node.lang?.toLowerCase() ?? null;
-          let out: Element;
+          let out: any;
           if ((lang === "mermaid" || lang === "wavedrom") && deps.diagram) {
-            const svg = legibleWidth(deps.diagram(lang, node.value));
-            // A diagram wider than the column scrolls in its figure, so the figure takes focus
-            // for keyboard scrolling.
-            out = { type: "element", tagName: "figure", properties: { className: ["diagram", lang], tabIndex: 0 }, children: [raw(svg)] };
+            const drawn = deps.diagram(lang, node.value);
+            const meta = parseMeta(node.meta ?? null);
+            if ("error" in drawn) {
+              warn(`${where(node)}: this ${lang === "mermaid" ? "Mermaid" : "WaveDrom"} diagram couldn't be drawn, so the page shows an error box: ${drawn.error.trim().split("\n")[0]}`);
+              out = raw(brokenBox("diagram", drawn.error, node.value));
+            } else {
+              const described = /^\s*accDescr\s*:\s*(.+)$/m.exec(node.value)?.[1] ?? /^\s*accTitle\s*:\s*(.+)$/m.exec(node.value)?.[1];
+              const alt = meta.alt ?? (lang === "mermaid" ? described : undefined);
+              if (!alt) warn(`${where(node)}: this diagram has no description for screen readers, so they get its source. Add alt="What it shows" after \`\`\`${lang}${lang === "mermaid" ? ", or an accDescr line inside it" : ""}.`);
+              const name = alt ?? node.value.replace(/\s+/g, " ").trim();
+              const svg = drawn.svg.replace(/^<svg\b[^>]*>/, (open) => `${open.replace(/\s(role|aria-label|aria-labelledby|aria-describedby|aria-roledescription)="[^"]*"/g, "").slice(0, -1)} role="img" aria-label="${esc(name)}">`);
+              out = raw(diagramFigure(svg, lang, name, caption(meta.title)));
+            }
           } else if (deps.code) {
             out = deps.code(node.value, lang, node.meta ?? null);
           } else {
-            out = { type: "element", tagName: "pre", properties: {}, children: [{ type: "element", tagName: "code", properties: {}, children: [{ type: "text", value: node.value }] }] };
+            out = el("pre", {}, [el("code", {}, [text(node.value)])]);
           }
           state.patch(node, out);
           return out;
         },
         image(state, node) {
-          const out = raw(imageFor(node.url, node.alt ?? "", node));
-          state.patch(node, out as any);
-          return out as any;
+          const img = imageAt(node.url, node);
+          const out: any = raw(`<img src="${esc(img.src)}" width="${img.width}" height="${img.height}" alt="${esc(node.alt ?? "")}" loading="lazy" decoding="async">`);
+          state.patch(node, out);
+          return out;
         },
         paragraph(state, node) {
           // An image on its own line becomes a figure; its title becomes the caption.
-          const kids = node.children.filter((c) => !(c.type === "text" && !c.value.trim()));
-          if (kids.length === 1 && kids[0].type === "image") {
-            const img = kids[0];
-            const cap = img.title ? `<figcaption>${esc(img.title)}</figcaption>` : "";
-            const out: Element = { type: "element", tagName: "figure", properties: { className: ["fig"] }, children: [raw(imageFor(img.url, img.alt ?? "", img) + cap)] };
+          const [img, set, ...more] = node.children.filter((c) => !blank(c));
+          if (img?.type === "image" && !more.length && (!set || (set.type === "text" && /^\s*\{[^{}]*\}\s*$/.test(set.value)))) {
+            const s = set ? imageSettings((set as any).value, fail(node)) : { wide: false, full: undefined };
+            const out: any = raw(imageFigure(imageAt(img.url, img), { alt: img.alt ?? "", caption: caption(img.title), wide: s.wide, full: s.full ? imageAt(s.full, node) : undefined }));
             state.patch(node, out);
             return out;
           }
-          const out: Element = { type: "element", tagName: "p", properties: {}, children: state.all(node) };
+          const out = el("p", {}, state.all(node));
           state.patch(node, out);
           return out;
         },
         heading(state, node) {
-          const text = toText(node);
-          const id = slug(text);
-          const out: Element = {
-            type: "element",
-            tagName: `h${node.depth}`,
-            properties: { id },
-            children: [
-              ...state.all(node),
-              { type: "element", tagName: "a", properties: { className: ["anchor"], href: `#${id}`, ariaLabel: `Link to this section: ${text}` }, children: [{ type: "text", value: "#" }] },
-            ],
-          };
+          const set = headingSettings(node as any, fail(node));
+          const said = toText(node);
+          const id = slug(said);
+          const inner = state.all(node);
+          headings.set(id, { depth: node.depth, id, text: said, html: html(inner), ...set });
+          const out = el(`h${node.depth}`, { id, className: ["h"] }, [
+            el("span", {}, inner),
+            text(" "),
+            el("a", { className: ["self"], href: `#${id}`, ariaLabel: `Link to this section: ${said}` }, [text("#")]),
+          ]);
           state.patch(node, out);
           return out;
         },
         leafDirective(state, node) {
+          let out: any;
           if (node.name === "tool") {
-            const attrs = node.attributes ?? {};
-            const problem = toolLinksProblem(attrs);
-            if (problem) throw new ContentError(where(node), problem);
-            const out: Element = { type: "element", tagName: "div", properties: { className: ["tool-links"] }, children: [raw(toolLinksHtml(attrs as Record<string, string>))] };
-            state.patch(node, out);
-            return out;
-          }
-          if (node.name !== "card") {
-            throw new ContentError(where(node), `unknown block "::${node.name}". Supported: ::card{to="..."}, ::tool{live="..." name="..." repo="..."}`);
-          }
-          const out: Element = { type: "element", tagName: "div", properties: { className: ["cards", "one"] }, children: [raw(cardFor(node))] };
+            const problem = toolProblem(node.attributes ?? {});
+            if (problem) fail(node)(problem);
+            out = raw(toolButtons(node.attributes as Record<string, string>));
+          } else if (node.name === "card") out = lineFor(node);
+          else fail(node)(`unknown block "::${node.name}". Supported: ::card{to="..."}, ::tool{live="..." name="..." repo="..."}`);
           state.patch(node, out);
           return out;
         },
         containerDirective(state, node) {
-          let out: Element;
+          let out: any;
           if (node.name === "cards") {
-            const items = node.children.map((c) => {
-              if (c.type === "leafDirective" && c.name === "card") return raw(cardFor(c));
-              throw new ContentError(where(c), "inside :::cards, put only ::card{to=\"...\"} lines.");
-            });
-            out = { type: "element", tagName: "div", properties: { className: ["cards"] }, children: items };
+            out = node.children.map((c) => (c.type === "leafDirective" && c.name === "card" ? lineFor(c) : fail(c)('inside :::cards, put only ::card{to="..."} lines.')));
+          } else if (node.name === "settle") {
+            const [table, ...rest] = node.children;
+            if (table?.type !== "table" || rest.length) fail(node)(":::settle goes around one table and nothing else.");
+            out = settleTable(state.one(table, node) as Element, fail(table));
           } else if (node.name === "note" || node.name === "warn") {
-            const kids = node.children;
-            const label = kids[0]?.type === "paragraph" && kids[0].data && (kids[0].data as any).directiveLabel ? kids.shift() : null;
-            const title = label ? [{ type: "element", tagName: "p", properties: { className: ["sd-callout-title"] }, children: state.all(label as any) } as Element] : [];
-            out = { type: "element", tagName: "div", properties: { className: node.name === "warn" ? ["note", "sd-callout", "sd-warn"] : ["note", "sd-callout"] }, children: [...title, ...state.wrap(state.all(node), true)] };
-          } else {
-            throw new ContentError(where(node), `unknown block ":::${node.name}". Supported: :::note, :::warn, :::cards`);
-          }
-          state.patch(node, out);
+            const kids = [...node.children];
+            const label = (kids[0]?.data as any)?.directiveLabel ? kids.shift() : null;
+            const inside = state.wrap(state.all({ ...node, children: kids } as any), false).filter((c: any) => !blank(c)) as ElementContent[];
+            if (label) {
+              // the title is the first bold words of the text
+              const said = toText(label).trim();
+              const title = el("b", {}, [...state.all(label as any), ...(/[.!?:]$/.test(said) ? [] : [text(".")])]);
+              const first = inside[0] as Element | undefined;
+              if (first?.tagName === "p") first.children.unshift(title, text(" "));
+              else inside.unshift(el("p", {}, [title]));
+            }
+            const isWarn = node.name === "warn";
+            out = el("div", { className: isWarn ? ["note", "warn"] : ["note"], role: "note" }, [el("b", {}, [text(isWarn ? "Warning" : "Note")]), el("div", {}, inside)]);
+          } else fail(node)(`unknown block ":::${node.name}". Supported: :::note, :::warn, :::settle, :::cards`);
+          if (!Array.isArray(out)) state.patch(node, out);
           return out;
         },
         textDirective(state, node) {
@@ -205,69 +230,70 @@ export function renderMarkdown(body: string, deps: RenderDeps): Rendered {
     })
     .runSync(mdast) as HRoot;
 
-  // Group the converted nodes per source block first: KaTeX replaces nodes and drops
-  // their source positions, so matching has to happen before it runs.
-  const groups = groupBlocks(mdast, hast, srcOf);
-  if (hasMathNode(mdast)) {
-    hasMath = true;
-    const tmp: HRoot = { type: "root", children: groups.map((g) => ({ type: "element", tagName: "div", properties: {}, children: g.nodes }) as Element) };
-    unified().use(rehypeKatex, { throwOnError: false, errorColor: "currentColor", strict: "ignore", output: "htmlAndMathml" }).runSync(tmp);
-    markMathErrors(tmp);
-    fixMathml(tmp);
-    tmp.children.forEach((w, i) => (groups[i].nodes = (w as Element).children as HNode[]));
+  if (hasMath(mdast)) {
+    renderMath(
+      hast,
+      (math) => raw(strip(html([math]), "eq")),
+      ({ message, source }, display) => {
+        warn(`${deps.file}: a formula couldn't be drawn, so the page shows an error in its place: ${message} (${source.replace(/\s+/g, " ")})`);
+        return raw(display ? brokenBox("equation", message, source) : `<code class="broken" title="${esc(message)}"><b>Broken:</b> ${esc(source)}</code>`);
+      },
+    );
   }
+  dress(hast, deps.reserved ?? []);
 
-  const blocks = groups
-    .map(({ src, nodes }) => {
-      const out = html(nodes);
-      return { src, html: out, kind: MEDIA.test(out) ? "media" : "text" } as Block;
-    })
-    .filter((b) => b.src.trim() || b.html.trim());
-  return { blocks, hasMath };
+  return hast.children
+    .filter((c) => !blank(c))
+    .map((c: any) => {
+      const out = html([c]);
+      const tag = c.type === "raw" ? (/^<(\w+)/.exec(c.value)?.[1] ?? "") : (c.tagName ?? "");
+      const id = c.properties?.id;
+      const heading = /^h[1-6]$/.test(tag) && headings.has(id) ? headings.get(id) : undefined;
+      return { tag, html: out, marked: /<mark\b/.test(out), ...(heading && { heading }) };
+    });
 }
 
-function hasMathNode(n: any): boolean {
-  return n.type === "math" || n.type === "inlineMath" || (n.children ?? []).some(hasMathNode);
+/** One line of Markdown, without its paragraph: captions, a group's sentence. */
+export function renderInline(md: string, deps: RenderDeps): string {
+  return renderMarkdown(md, deps).map((b) => b.html.replace(/^<p>([\s\S]*)<\/p>$/, "$1")).join(" ");
 }
 
-/** Adds the KaTeX error message as visible text so the problem is obvious on the page. */
-/** How many children MathML allows these elements (the rest of the script goes in an <mrow>). */
-const MATHML_ARITY: Record<string, number> = { msub: 2, msup: 2, mover: 2, munder: 2, msubsup: 3, munderover: 3, mfrac: 2, mroot: 2 };
+const cls = (n: Element) => (Array.isArray(n.properties?.className) ? (n.properties.className as string[]) : []);
 
-/**
- * KaTeX sometimes puts more children in a script element than MathML allows: `f_{\max}`
- * becomes <msub><mi>f</mi><mi>max</mi><mo>⁡</mo></msub>. Firefox rejects that (and its
- * screen-reader math with it), so the extra children are wrapped into the last slot.
- */
-export function fixMathml(node: HRoot | Element) {
-  for (const c of node.children) {
-    if (c.type !== "element") continue;
-    fixMathml(c);
-    const arity = MATHML_ARITY[c.tagName];
-    if (!arity) continue;
-    const kids = c.children.filter((k) => k.type === "element") as Element[];
-    if (kids.length <= arity) continue;
-    const wrapped: Element = { type: "element", tagName: "mrow", properties: {}, children: kids.slice(arity - 1) };
-    c.children = [...kids.slice(0, arity - 1), wrapped];
-  }
-}
-
-function markMathErrors(node: HRoot | Element) {
-  for (const c of node.children) {
-    if (c.type !== "element") continue;
-    const cls = c.properties?.className;
-    if (Array.isArray(cls) && cls.includes("katex-error")) {
-      const msg = String(c.properties.title ?? "Math error");
-      c.properties.className = [...cls, "math-error"];
-      c.properties.role = "note";
-      c.children = [
-        { type: "element", tagName: "span", properties: { className: ["math-error-msg"] }, children: [{ type: "text", value: msg.replace(/^ParseError: /, "") }] },
-        { type: "element", tagName: "code", properties: {}, children: c.children },
-      ];
-      continue;
+/** The last touches on ordinary elements: arrows, tables, task lists, footnotes. */
+function dress(node: HRoot | Element, reserved: string[]) {
+  node.children = (node.children as any[]).map((c: any) => {
+    if (c.type !== "element" || c.tagName === "math") return c;
+    dress(c, reserved);
+    const p = (c.properties ??= {});
+    if (c.tagName === "a" && leaves(String(p.href ?? ""), reserved)) arrow(c);
+    if (c.tagName === "th" || c.tagName === "td") {
+      if (p.align) c.properties = { ...p, align: undefined, className: p.align === "right" ? ["r"] : p.align === "center" ? ["c"] : undefined };
+      if (c.tagName === "th" && !c.properties.scope) c.properties.scope = "col";
     }
-    markMathErrors(c);
-  }
+    if (c.tagName === "ul" && cls(c).includes("contains-task-list")) p.className = ["tasks"];
+    if (c.tagName === "li" && cls(c).includes("task-list-item")) delete p.className;
+    if (c.tagName === "input" && p.type === "checkbox") {
+      return raw(`<span class="box${p.checked ? " done" : ""}" aria-hidden="true"></span><span class="vh">${p.checked ? "Done: " : "To do: "}</span>`);
+    }
+    if (c.tagName === "section" && "dataFootnotes" in p) p.className = ["fns"];
+    if (c.tagName === "a" && "dataFootnoteRef" in p) p.ariaLabel = `Footnote ${toText(c)}`;
+    // a settling table always fits its column
+    if (c.tagName === "table" && !cls(c).includes("settle")) return raw(strip(html([c])));
+    return c;
+  });
+}
+
+/** Adds the arrow, held on the same line as the link's last word (unless that's too long to hold). */
+function arrow(a: Element) {
+  const last = a.children.at(-1) as any;
+  const icon = raw(ARROW);
+  if (last?.type === "text") {
+    const word = /\S*\s*$/.exec(last.value)![0];
+    if (word.trim().length > 24) return void a.children.push(icon);
+    const before = last.value.slice(0, last.value.length - word.length);
+    a.children.splice(-1, 1, ...(before ? [text(before)] : []), el("span", { className: ["nw"] }, [text(word.trimEnd()), icon]));
+  } else if (last) a.children.splice(-1, 1, el("span", { className: ["nw"] }, [last, icon]));
 }
 
 function toText(node: any): string {
@@ -276,61 +302,4 @@ function toText(node: any): string {
 }
 
 const stringifier = unified().use(rehypeStringify, { allowDangerousHtml: true });
-const html = (nodes: HNode[]) => stringifier.stringify({ type: "root", children: nodes } as HRoot);
-
-const MEDIA = /^(?:<figure class="fig"|<div class="cards|<div class="tool-links)/;
-
-interface Group {
-  src: string;
-  nodes: HNode[];
-}
-
-/**
- * Pairs each top-level Markdown block with the HTML nodes it produced. Nodes the
- * converter keeps (paragraphs, code, lists…) carry the source position of the Markdown
- * node they came from, which is how they are matched.
- */
-export function groupBlocks(mdast: MdRoot, hast: HRoot, srcOf: (n: MdNode) => string): Group[] {
-  const byStart = new Map<number, MdNode>();
-  for (const n of mdast.children) byStart.set(n.position!.start.offset!, n);
-
-  const found = new Map<MdNode, HNode[]>();
-  let footnotes: HNode | null = null;
-  let last: MdNode | null = null;
-  for (const h of hast.children) {
-    if (h.type === "text" && !h.value.trim()) continue;
-    if (h.type === "element" && h.tagName === "section" && "dataFootnotes" in (h.properties ?? {})) {
-      footnotes = h;
-      continue;
-    }
-    const start = (h as any).position?.start?.offset;
-    const md = start === undefined ? undefined : byStart.get(start);
-    if (md) {
-      last = md;
-      if (!found.has(md)) found.set(md, []);
-      found.get(md)!.push(h);
-    } else if (last) {
-      found.get(last)!.push(h);
-    }
-  }
-
-  const groups: Group[] = [];
-  const footSrc: string[] = [];
-  for (const md of mdast.children) {
-    const src = srcOf(md);
-    if (md.type === "footnoteDefinition") {
-      footSrc.push(src);
-      continue;
-    }
-    const nodes = found.get(md);
-    if (!nodes) {
-      // Link definitions and comments render nothing; type them along with the block before.
-      if (groups.length) groups[groups.length - 1].src += "\n\n" + src;
-      else groups.push({ src, nodes: [] });
-      continue;
-    }
-    groups.push({ src, nodes });
-  }
-  if (footnotes) groups.push({ src: footSrc.join("\n"), nodes: [footnotes] });
-  return groups;
-}
+const html = (nodes: any[]) => stringifier.stringify({ type: "root", children: nodes } as HRoot);

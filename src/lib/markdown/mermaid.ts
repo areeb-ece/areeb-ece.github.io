@@ -4,79 +4,53 @@
  * same headless Chromium the browser tests use (Playwright). Every diagram is cached
  * by a hash of its source, the Mermaid version and the theme, so only new or changed
  * diagrams need the browser. Each SVG's <style> block is moved out into /diagrams.css,
- * because the page's CSP doesn't allow inline <style>. Mermaid is given the night
- * sheet's literal colours (from the master palette, part of the cache key), and they're
- * then rewritten as CSS variables, so the diagrams follow the visitor's theme. */
+ * because the page's CSP doesn't allow inline <style>. Mermaid is given the light
+ * scheme's literal colours (src/styles/tokens.css, part of the cache key), and they're
+ * then rewritten as CSS variables, so one drawing serves both schemes. */
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { diagramError } from "./wavedrom.ts";
-import { colorsToVars, mix, nightTokens } from "../design.ts";
+import { colorsToVars } from "../design.ts";
+import { schemes } from "../palette.ts";
+import type { Drawing } from "./pipeline.ts";
 
-export interface MermaidResult {
-  svg: string;
-  css: string;
-}
+export type MermaidResult = Drawing & { css?: string };
 
 const require = createRequire(join(process.cwd(), "package.json"));
 const VERSION: string = require("mermaid/package.json").version;
 
-/** Mermaid needs literal colours, so they're read from the master palette (public/design/tokens.css). */
-const T = nightTokens();
-const TINTS: [string, number][] = ["c0", "c1", "c2", "c3", "c4", "c5", "danger"].map((h) => [h, 0.2]);
-const tint = (hue: string) => mix(T.sheet, T[hue], 0.2);
+/** Mermaid needs literal colours. */
+const T = schemes().light;
 // In the SVG only style attributes can take var(); fill="…" attributes keep their colour.
-const themed = (r: MermaidResult): MermaidResult => ({
-  svg: r.svg.replace(/\sstyle="([^"]*)"/g, (_, s) => ` style="${colorsToVars(s, T, TINTS)}"`),
-  css: colorsToVars(r.css, T, TINTS),
-});
+const themed = (r: MermaidResult): MermaidResult =>
+  "error" in r ? r : { svg: r.svg.replace(/\sstyle="([^"]*)"/g, (_, s) => ` style="${colorsToVars(s, T)}"`), css: colorsToVars(r.css ?? "", T) };
+
+/** The text font. Always in the registry (src/lib/config.ts), whatever the site's own text font is. */
+const FONT = { name: "atkinson", file: "public/fonts/AtkinsonHyperlegibleNext-Var.woff2" };
+// Ink on paper. Areas that need telling apart use the two greys: colour would say "look here".
+const areas = (key: string, n: number, from = 0) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`${key}${i + from}`, [T.paper, T.rule, T.code][i % 3]]));
 const THEME = {
-  darkMode: true,
-  background: T.sheet,
-  fontFamily: "mononoki, ui-monospace, monospace",
-  fontSize: "14px",
-  primaryColor: T.card,
-  primaryTextColor: T.ink,
-  primaryBorderColor: T["ink-4"],
-  secondaryColor: T["sheet-2"],
-  secondaryTextColor: T.ink,
-  secondaryBorderColor: T.rule,
-  tertiaryColor: T.sheet,
-  tertiaryTextColor: T["ink-2"],
-  tertiaryBorderColor: T.rule,
-  lineColor: T["ink-3"],
-  textColor: T["ink-2"],
-  mainBkg: T.card,
-  nodeBorder: T["ink-4"],
-  nodeTextColor: T.ink,
-  clusterBkg: T["sheet-2"],
-  clusterBorder: T.rule,
-  titleColor: T.ink,
-  edgeLabelBackground: T.sheet,
-  noteBkgColor: T["card-hover"],
-  noteTextColor: T.ink,
-  noteBorderColor: T.warn,
-  actorBkg: T.card,
-  actorBorder: T["ink-4"],
-  actorTextColor: T.ink,
-  actorLineColor: T["ink-4"],
-  signalColor: T["ink-2"],
-  signalTextColor: T.ink,
-  labelBoxBkgColor: T.card,
-  labelBoxBorderColor: T["ink-4"],
-  labelTextColor: T.ink,
-  loopTextColor: T["ink-2"],
-  activationBkgColor: T["card-hover"],
-  activationBorderColor: T.accent,
-  sequenceNumberColor: T.bg,
-  errorBkgColor: tint("danger"),
-  errorTextColor: T.danger,
-  // pastel hues for pie slices, git branches, journeys…
-  pie1: T.c0, pie2: T.c1, pie3: T.c2, pie4: T.c3, pie5: T.c4, pie6: T.c5, pie7: T.c6, pie8: T.c7,
-  pieStrokeColor: T.sheet, pieOuterStrokeColor: T.rule, pieTitleTextColor: T.ink, pieSectionTextColor: T.bg, pieLegendTextColor: T["ink-2"],
-  git0: T.c0, git1: T.c1, git2: T.c2, git3: T.c3, git4: T.c4, git5: T.c5, git6: T.c6, git7: T.c7,
-  cScale0: tint("c0"), cScale1: tint("c1"), cScale2: tint("c2"), cScale3: tint("c3"), cScale4: tint("c4"), cScale5: tint("c5"),
+  darkMode: false,
+  background: T.paper,
+  fontFamily: `${FONT.name}, system-ui, sans-serif`,
+  fontSize: "15px",
+  primaryColor: T.paper, primaryTextColor: T.ink, primaryBorderColor: T.ink,
+  secondaryColor: T.code, secondaryTextColor: T.ink, secondaryBorderColor: T.ink,
+  tertiaryColor: T.paper, tertiaryTextColor: T.ink, tertiaryBorderColor: T.edge,
+  lineColor: T.ink, textColor: T.ink,
+  mainBkg: T.paper, nodeBorder: T.ink, nodeTextColor: T.ink,
+  clusterBkg: T.paper, clusterBorder: T.edge, titleColor: T.ink, edgeLabelBackground: T.paper,
+  noteBkgColor: T.code, noteTextColor: T.ink, noteBorderColor: T.edge,
+  actorBkg: T.paper, actorBorder: T.ink, actorTextColor: T.ink, actorLineColor: T.edge,
+  signalColor: T.ink, signalTextColor: T.ink,
+  labelBoxBkgColor: T.paper, labelBoxBorderColor: T.ink, labelTextColor: T.ink, loopTextColor: T.ink,
+  activationBkgColor: T.rule, activationBorderColor: T.ink, sequenceNumberColor: T.paper,
+  errorBkgColor: T.paper, errorTextColor: T.error,
+  ...areas("pie", 12, 1),
+  pieStrokeColor: T.ink, pieOuterStrokeColor: T.ink, pieTitleTextColor: T.ink, pieSectionTextColor: T.ink, pieLegendTextColor: T.ink,
+  git0: T.ink, git1: T.edge, git2: T["ink-2"], git3: T.ink, git4: T.edge, git5: T["ink-2"], git6: T.ink, git7: T.edge,
+  ...areas("cScale", 12),
 };
 const CONFIG = { startOnLoad: false, securityLevel: "strict", theme: "base", themeVariables: THEME, htmlLabels: false, flowchart: { htmlLabels: false, curve: "basis" }, fontFamily: THEME.fontFamily };
 
@@ -84,7 +58,7 @@ export const mermaidKey = (src: string) => createHash("sha1").update(`${VERSION}
 
 const CACHE = join(process.cwd(), "node_modules", ".cache", "site-diagrams");
 
-/** Renders every source not already cached. Returns rendered SVG + CSS (or an error box) by key. */
+/** Renders every source not already cached. Returns each drawing and its CSS, or what went wrong, by key. */
 export async function renderMermaidAll(sources: string[]): Promise<Map<string, MermaidResult>> {
   const out = new Map<string, MermaidResult>();
   const todo: { key: string; src: string }[] = [];
@@ -115,11 +89,11 @@ export async function renderMermaidAll(sources: string[]): Promise<Map<string, M
   }
   try {
     const page = await browser.newPage();
-    const font = readFileSync(join(process.cwd(), "public/fonts/mononoki-Regular.woff2")).toString("base64");
+    const font = readFileSync(join(process.cwd(), FONT.file)).toString("base64");
     await page.setContent(
-      `<!doctype html><html><head><style>@font-face{font-family:mononoki;src:url(data:font/woff2;base64,${font}) format("woff2")}body{font-family:mononoki}</style></head><body>x</body></html>`,
+      `<!doctype html><html><head><style>@font-face{font-family:${FONT.name};font-weight:200 800;src:url(data:font/woff2;base64,${font}) format("woff2")}body{font-family:${FONT.name}}</style></head><body>x</body></html>`,
     );
-    await page.evaluate(() => document.fonts.load("14px mononoki"));
+    await page.evaluate((name) => document.fonts.load(`15px ${name}`), FONT.name);
     await page.addScriptTag({ content: readFileSync(require.resolve("mermaid/dist/mermaid.min.js"), "utf8") });
     const results: { key: string; svg?: string; error?: string }[] = await page.evaluate(
       async ({ items, config }) => {
@@ -141,10 +115,9 @@ export async function renderMermaidAll(sources: string[]): Promise<Map<string, M
       { items: todo, config: CONFIG },
     );
     for (const r of results) {
-      const src = todo.find((t) => t.key === r.key)!.src;
       let result: MermaidResult;
       if (r.error !== undefined) {
-        result = { svg: diagramError("mermaid", r.error, src), css: "" };
+        result = { error: r.error };
       } else {
         // The browser serialises the <style> text with HTML escapes ("text.actor&gt;tspan").
         const css = [...r.svg!.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)]

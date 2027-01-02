@@ -1,0 +1,34 @@
+---
+import { loadSite } from "../lib/site.ts";
+import { ARROW } from "../lib/links.ts";
+import { esc } from "../lib/html.ts";
+import { listed, type Page } from "../lib/tree.ts";
+
+const { page } = Astro.props as { page: Page };
+const { config, inline } = await loadSite();
+const tools = listed(page.children);
+const groups = [
+  ...Object.entries(config.groups).map(([key, g]) => ({ ...g, tools: tools.filter((t) => t.fm.group === key) })),
+  { title: "", text: "", linked: false, tools: tools.filter((t) => !t.fm.group) },
+].filter((g) => g.tools.length);
+const onGitHub = (url: string) => (url.startsWith("https://github.com/") ? ", on GitHub" : "");
+---
+{groups.map((g) => (
+  <section class:list={["tools", g.linked && "net"]}>
+    {g.title && <h2>{g.title}</h2>}
+    {g.text && <p set:html={inline(g.text)} />}
+    <ul class="rows">
+      {g.tools.map((t, i) => (
+        <li>
+          <a class="nm" href={t.fm.live ?? t.url} set:html={esc(t.fm.title) + (t.fm.live ? ARROW : "")} />
+          <div class="more">
+            {t.fm.live && <a href={t.url} aria-label={`Notes on ${t.fm.title}`}>Notes</a>}
+            {t.fm.code && <a href={t.fm.code} aria-label={`Code for ${t.fm.title}${onGitHub(t.fm.code)}`} set:html={"Code" + ARROW} />}
+          </div>
+          {t.fm.description && <p class="tx">{t.fm.description}</p>}
+          {g.linked && t.fm.passes && i < g.tools.length - 1 && <span class="sig" aria-hidden="true">{t.fm.passes}</span>}
+        </li>
+      ))}
+    </ul>
+  </section>
+))}
