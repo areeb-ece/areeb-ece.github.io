@@ -2,7 +2,9 @@
 title: A 16-bit adder in Minecraft
 description: A 16-bit ripple-carry adder built in Minecraft from 16 full adders.
 order: 20
-bannerAlt: A tall Minecraft build of red, green and blue wiring over a village, the 16-bit adder
+banner: ./tower.webp
+bannerAlt: "The whole adder in a Minecraft world: a tower of red, green and blue wiring on a hill above a village"
+bannerCaption: The whole adder, in the world.
 ---
 
 A 16-bit adder built in Minecraft: 16 full adders in sequence, each passing its carry to
@@ -83,5 +85,3 @@ gate takes game ticks to switch, so the ripple is slow enough to see. Faster add
 
 The largest sum, $65{,}535 + 65{,}535 = 131{,}070$, needs 17 bits, so the last carry-out,
 $C_{16}$, is the sum's 17th bit.
-
-![The whole adder in a Minecraft world: a tower of red, green and blue wiring on a hill above a village](./tower.webp "The adder in the world."){wide}

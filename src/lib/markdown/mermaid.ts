@@ -24,7 +24,13 @@ const VERSION: string = require("mermaid/package.json").version;
 const T = schemes().light;
 // In the SVG only style attributes can take var(); fill="…" attributes keep their colour.
 const themed = (r: MermaidResult): MermaidResult =>
-  "error" in r ? r : { svg: r.svg.replace(/\sstyle="([^"]*)"/g, (_, s) => ` style="${colorsToVars(s, T)}"`), css: colorsToVars(r.css ?? "", T) };
+  "error" in r ? r : { svg: r.svg.replace(/\sstyle="([^"]*)"/g, (_, s) => ` style="${colorsToVars(s, T)}"`), css: plain(colorsToVars(r.css ?? "", T)) };
+// Mermaid's own look adds shadows, black arrowheads, and labels the lines show through.
+const plain = (css: string) =>
+  css
+    .replace(/(filter:\s*drop-shadow|box-shadow:)[^;}]*;?/g, "")
+    .replace(/#000(000)?\b/g, "var(--ink)")
+    .replace(/(\.edgeLabel rect\{)opacity:[\d.]+;/g, "$1");
 
 /** The text font. Always in the registry (src/lib/config.ts), whatever the site's own text font is. */
 const FONT = { name: "atkinson", file: "public/fonts/AtkinsonHyperlegibleNext-Var.woff2" };

@@ -1,12 +1,13 @@
 ---
 title: Kitchen sink
-description: Every supported Markdown feature on one page. Hidden from the sidebar; it doubles as the visual test fixture.
+description: Every supported Markdown feature on one page. Hidden from lists; it doubles as the visual test fixture.
 hidden: true
+code: https://github.com/areeb-ece/areeb-ece.github.io
 date: 2026-10-12
 ---
 
 This page shows every Markdown feature the site supports, so changes to the styles can
-be checked in one place. It is `hidden: true`, so it never appears in the sidebar or in
+be checked in one place. It is `hidden: true`, so it never appears in the header or in
 lists, but it is still built at `/_kitchen-sink/`.
 
 ## Text
@@ -14,7 +15,7 @@ lists, but it is still built at `/_kitchen-sink/`.
 Plain text with **bold**, *italic*, ***both***, ~~strikethrough~~, `inline code`, a
 [link to the tools page](/tools/) and an autolink: https://areeb-ece.github.io.
 Keyboard keys can use raw HTML: <kbd>Ctrl</kbd> + <kbd>C</kbd>. Times like 10:30 stay
-as text.
+as text, and so does `a == b`. ==Marked words with $x^2$ and `code`== look like this.
 
 A second paragraph with a footnote[^fn] and another one[^long].
 
@@ -50,9 +51,24 @@ A second paragraph with a footnote[^fn] and another one[^long].
 | `addr` |    16 |    out    | to the ROM |
 | `data` |     8 |   inout   | shared bus |
 
+A table drawn to scale: each row is hatched until it settles.
+
+:::settle
+
+| Path | Delay |
+| :--- | ----: |
+| short | 12 ns |
+| ==longest== | 47 ns |
+
+:::
+
 ## Images
 
 ![A curve with a dot in the middle](./sample.svg "A captioned figure: the title in quotes becomes the caption")
+
+A very wide one, allowed out to 960 px, which scrolls on a phone:
+
+![Eight full adders in a chain](../projects/alu/addsub-8.png "A wide figure: `{wide}` after the image"){wide}
 
 An image without a caption, inline: ![small curve](./sample.svg)
 
@@ -164,11 +180,12 @@ Plain text, no highlighting.
 
 ```mermaid
 flowchart LR
+  accDescr: Samples go from an ADC through a FIR filter and a decimator to a DAC; the filter reads its taps from a ROM.
   A[ADC] --> B[FIR filter] --> C[Decimate] --> D[DAC]
   B -. taps .-> E[(Coefficient ROM)]
 ```
 
-```mermaid
+```mermaid alt="The CPU writes a byte to the UART, which answers when it has been sent"
 sequenceDiagram
   participant CPU
   participant UART
@@ -176,7 +193,7 @@ sequenceDiagram
   UART-->>CPU: tx done
 ```
 
-```wavedrom
+```wavedrom alt="A clock, then a request that is acknowledged two ticks later, and two data words" title="A timing diagram with a caption."
 { signal: [
   { name: 'clk',  wave: 'p.......' },
   { name: 'req',  wave: '01..0...' },
@@ -192,7 +209,7 @@ flowchart LR
   A -->
 ```
 
-## Callouts
+## Callouts {short="Notes"}
 
 :::note
 A note. Use it for **context** or tips.
@@ -204,11 +221,11 @@ A warning with its own title.
 
 ## Cards
 
-A single card:
+A link to another page, with its description:
 
 ::card{to="/projects/minecraft-adder"}
 
-A group of cards:
+Several:
 
 :::cards
 ::card{to="/tools/prereqflow-notes"}
@@ -218,9 +235,9 @@ A group of cards:
 
 ## Tool links
 
-A live tool under its wordmark, and its repository:
+A live tool and its repository. On a tool page the `live` and `code` fields do this by themselves:
 
-::tool{live="https://areeb-ece.github.io/prereqflow/" name="PREREQ/FLOW" repo="https://github.com/areeb-ece/prereqflow"}
+::tool{live="https://areeb-ece.github.io/prereqflow/" name="PrereqFlow" repo="https://github.com/areeb-ece/prereqflow"}
 
 [^fn]: A short footnote.
 [^long]: A longer footnote, with `code` and a [link](https://areeb-ece.github.io/prereqflow/).

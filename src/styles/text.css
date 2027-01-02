@@ -37,6 +37,7 @@ del { color: var(--ink-2); }
 kbd { font: inherit; font-size: var(--t-s); border: 1px solid var(--edge); border-bottom-width: 2px; border-radius: var(--r); padding: 0 .4em; }
 code { font-family: var(--mono); font-size: .94em; }
 :not(pre) > code { background: var(--code); padding: .05em .25em; }
+mark > code:not(pre *) { background: none; padding: 0; }
 blockquote { padding-left: var(--s4); border-left: 1px solid var(--edge); color: var(--ink-2); }
 blockquote > * + * { margin-top: var(--s3); }
 img { max-width: 100%; height: auto; }

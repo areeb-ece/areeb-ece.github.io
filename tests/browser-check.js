@@ -1,16 +1,16 @@
 /* End-to-end check of the built site in a real browser (Playwright).
  * Run after `npm run build`:  npm run test:browser   (Chromium)
  *                             BROWSER=firefox npm run test:browser
- * Serves dist/ locally and checks the typing animation, reduced motion, the sidebar,
- * the kitchen sink, the CSP, contrast over the night sky and the JS budget. Screenshots
- * go to test-results/screenshots/ (uploaded as a CI artifact). */
+ * Serves dist/ locally and checks every page (CSP, section ids, width, contrast, focus),
+ * the light/dark switch, the contents, the figure viewer, strips, copying, paper, the
+ * kitchen sink and the JS budget. Screenshots go to test-results/screenshots/ (uploaded
+ * as a CI artifact). */
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 import assert from "node:assert/strict";
 import { chromium, firefox } from "playwright";
 import { serve } from "./serve.js";
-import { TIMING } from "../src/client/timing.js";
 import { buildTree, listed } from "../src/lib/tree.ts";
 import { parseConfig } from "../src/lib/config.ts";
 
@@ -44,19 +44,30 @@ for (const f of htmlFiles) {
   assert.doesNotMatch(html, /<style\b/, `${rel}: no <style> elements`);
   assert.doesNotMatch(html, /<(script|img)\b[^>]*\ssrc="(https?:)?\/\/|<link\b(?![^>]*rel="canonical")[^>]*href="(https?:)?\/\//, `${rel}: nothing loaded from other sites`);
 }
+// People link to sections: every id the site had before the redesign still exists.
+const liveIds = JSON.parse(fs.readFileSync(path.join(ROOT, "tests/fixtures/live-ids.json"), "utf8"));
+let idCount = 0;
+for (const [url, ids] of Object.entries(liveIds)) {
+  const html = fs.readFileSync(path.join(DIST, url, url.endsWith("/") ? "index.html" : ""), "utf8");
+  for (const id of ids) assert.ok(html.includes(`id="${id}"`), `${url} still has #${id}`), idCount++;
+}
+ok(`section ids: all ${idCount} from before the redesign still exist`);
+
 ok(`static: ${htmlFiles.length} pages have the CSP, no inline scripts or <style>, nothing external`);
 
 const jsFiles = walk(DIST).filter((f) => f.endsWith(".js"));
 const jsGzip = jsFiles.reduce((n, f) => n + zlib.gzipSync(fs.readFileSync(f), { level: 9 }).length, 0);
 assert.ok(jsGzip <= 15 * 1024, `client JS is ${jsGzip} bytes gzipped (budget 15 KB)`);
-ok(`client JS budget: ${(jsGzip / 1024).toFixed(1)} KB gzipped across ${jsFiles.length} files (≤ 15 KB)`);
+const own = jsFiles.filter((f) => !path.relative(DIST, f).startsWith("design"));
+const ownGzip = own.reduce((n, f) => n + zlib.gzipSync(fs.readFileSync(f), { level: 9 }).length, 0);
+assert.ok(ownGzip <= 6 * 1024, `this site's own JS is ${ownGzip} bytes gzipped (budget 6 KB)`);
+ok(`client JS budget: ${(ownGzip / 1024).toFixed(1)} KB of this site's own (≤ 6 KB); ${(jsGzip / 1024).toFixed(1)} KB gzipped across ${jsFiles.length} files (≤ 15 KB)`);
 
 // Pages: every built page except 404 and the shared design system's reference sheet
 // (/design/components.html, which has checks of its own below).
 const pages = htmlFiles
   .map((f) => "/" + path.relative(DIST, f).split(path.sep).join("/").replace(/index\.html$/, ""))
   .filter((u) => u !== "/404.html" && !u.startsWith("/design/"));
-const contentPages = pages.filter((u) => u !== "/");
 
 const { server, base } = await serve(DIST);
 const browser = await ENGINES[BROWSER].launch(IS_CHROMIUM && process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
@@ -91,182 +102,46 @@ async function context(opts = {}) {
 }
 /** Waits until the page has had no network traffic for 500 ms (or 5 s pass). */
 const settle = (page) => page.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => {});
-const marks = (page) => page.evaluate(() => Object.fromEntries(performance.getEntriesByType("mark").map((m) => [m.name, m.startTime])));
-const waitDone = (page, timeout = 8000) => page.waitForFunction(() => document.documentElement.classList.contains("typed"), null, { timeout, polling: 50 });
+const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, ...(IS_CHROMIUM && { isMobile: true }) };
+const choose = (page, settings) => page.addInitScript((v) => localStorage.setItem("design.settings", v), JSON.stringify(settings));
+const scheme = (page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+const WHITE = "rgb(255, 255, 255)";
 
 try {
   fs.mkdirSync(SHOTS, { recursive: true });
 
-  // ── home: cursor alone, then the title, then the rest ──────────────────
-  {
-    const ctx = await context();
-    const page = await ctx.newPage();
-    await page.goto(base + "/");
-    const title = await page.getAttribute(".hero-title", "data-src");
-    // Sample the page until the title is done: nothing but the cursor may be visible.
-    let samples = 0;
-    const deadline = Date.now() + 8000;
-    while (!(await marks(page))["typing:title-done"]) {
-      if (Date.now() > deadline) {
-        const why = await page.evaluate(() => ({ classes: document.documentElement.className, typing: document.documentElement.dataset.typing, reduce: matchMedia("(prefers-reduced-motion: reduce)").matches, marks: performance.getEntriesByType("mark").map((m) => m.name) }));
-        assert.fail(`the home title never finished typing: ${JSON.stringify(why)}`);
-      }
-      // Checked in the same task as the sample, or the title could finish in between.
-      const s = await page.evaluate(() => ({
-        done: performance.getEntriesByType("mark").some((m) => m.name === "typing:title-done"),
-        shown: [...document.querySelectorAll(".main .b")].filter((b) => b.classList.contains("shown") || b.getBoundingClientRect().width > 1).length,
-        typed: document.querySelector("pre.typing")?.textContent ?? "",
-        cursor: !!document.querySelector(".main .cursor"),
-      }));
-      if (s.done) break;
-      assert.equal(s.shown, 0, "nothing besides the cursor (and the title being typed) shows before the title is finished");
-      assert.ok(s.cursor, "the cursor is on screen");
-      assert.ok(title.startsWith(s.typed), `only the title is being typed (saw "${s.typed}")`);
-      samples++;
-      await page.waitForTimeout(40);
-    }
-    const m = await marks(page);
-    const typed = m["typing:title-done"] - m["typing:start"];
-    // Expected window: the lead, 48–120 ms per character, plus the punctuation pauses.
-    const pauses = [...title].reduce((n, c) => n + (TIMING.punctPauseMs[c] ?? 0), 0);
-    const lo = TIMING.homeLeadMs + title.length * TIMING.titleCharMs[0] + pauses;
-    const hi = TIMING.homeLeadMs + title.length * TIMING.titleCharMs[1] + pauses;
-    assert.ok(typed >= lo - 20 && typed <= hi + 120, `title finished after ${typed.toFixed(0)} ms, expected ${lo}–${hi} ms`);
-    assert.ok(samples > 10);
-    ok(`home: only the cursor and title until the title finished at ${typed.toFixed(0)} ms (window ${lo}–${hi} ms)`);
+  const checks = [];
 
-    await waitDone(page);
-    const m2 = await marks(page);
-    assert.ok(m2["typing:done"] - m2["typing:title-done"] <= 3100, "the rest of home types within 3 s");
-    await page.screenshot({ path: path.join(SHOTS, "home.png") });
-
-    // Second visit in the same session: already finished.
-    await page.goto(base + "/projects/");
-    await page.goto(base + "/");
-    const again = await page.evaluate(() => ({ typing: document.documentElement.classList.contains("typing"), hidden: [...document.querySelectorAll(".main .b")].filter((b) => b.getBoundingClientRect().width <= 1).length }));
-    assert.deepEqual(again, { typing: false, hidden: 0 });
-    ok("home: plays once per visit; coming back shows it finished");
-    await ctx.close();
-  }
-
-  // ── every content page finishes within 3.1 s ──────────────────────────
-  {
-    const ctx = await context();
-    const page = await ctx.newPage();
-    let slowest = 0;
-    for (const url of contentPages) {
-      await page.goto(base + url);
-      await waitDone(page);
-      const m = await marks(page);
-      const took = m["typing:done"] - m["typing:start"];
-      assert.ok(took <= 3100, `${url} took ${took.toFixed(0)} ms to type`);
-      slowest = Math.max(slowest, took);
-      const hidden = await page.$$eval(".main .b", (bs) => bs.filter((b) => b.getBoundingClientRect().width <= 1).length);
-      assert.equal(hidden, 0, `${url}: every block is shown at the end`);
-      assert.equal(await page.$$eval("pre.typing", (p) => p.length), 0, `${url}: typing layer removed`);
-    }
-    ok(`content: ${contentPages.length} pages each finished typing within 3.1 s (slowest ${slowest.toFixed(0)} ms)`);
-
-    // no long tasks while typing the heaviest page (the Long Tasks API is Chromium-only)
-    if (IS_CHROMIUM) {
-      await page.goto(base + "/_kitchen-sink/");
-      await waitDone(page);
-      const m = await marks(page);
-      const long = (await page.evaluate(() => window.__longTasks)).filter((t) => t.start >= m["typing:start"] && t.start <= m["typing:done"]);
-      assert.deepEqual(long, [], "no long tasks during the animation");
-      ok("performance: no long tasks (> 50 ms) while the kitchen sink types");
-    }
-
-    // skipping
-    await page.goto(base + "/projects/minecraft-adder/");
-    await page.waitForFunction(() => document.documentElement.classList.contains("typing-started"));
-    await page.mouse.click(900, 600);
-    await page.waitForFunction(() => document.documentElement.classList.contains("typed"), null, { timeout: 300 });
-    ok("skip: a click during typing finishes the page at once");
-
-    // a link to a section, and a reload further down, land where they should
-    await page.goto(base + "/projects/alu/#the-critical-path");
-    await settle(page);
-    const top = () => page.$eval("#the-critical-path", (h) => Math.round(h.getBoundingClientRect().top));
-    assert.ok(Math.abs(await top()) < 120, `the section is at the top of the window (${await top()} px)`);
-    await page.goto(base + "/projects/alu/");
-    await waitDone(page);
-    await page.evaluate(() => window.scrollTo(0, 2500));
-    await page.waitForTimeout(300);
-    // The page's own reload: Firefox drops the place of any page a test driver reloads.
-    await Promise.all([page.waitForEvent("load"), page.evaluate(() => location.reload())]);
-    await settle(page);
-    assert.ok((await page.evaluate(() => scrollY)) > 2000, "a reload keeps the place");
-    ok("section links and reloads keep their place on a page that types");
-
-    // the parked cursor
-    assert.ok(await page.$(".main .cursor.idle"), "the cursor stays, blinking, after the last block");
-    await ctx.close();
-  }
-
-  // ── a tap that skips the typing opens only what was there to be tapped ─
-  {
-    const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, ...(IS_CHROMIUM && { isMobile: true }) };
-    for (const url of ["/", "/tools/", "/projects/", "/tools/prereqflow-notes/"]) {
-      // where the page's links will be once it's finished
-      const still = await context({ ...phone, reducedMotion: "reduce" });
-      const final = await still.newPage();
-      await final.goto(base + url);
-      await settle(final);
-      const spots = await final.$$eval(".main a", (as) => as.map((a) => a.getBoundingClientRect()).filter((r) => r.top > 320 && r.bottom < innerHeight && r.width > 40).map((r) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 })));
-      assert.ok(spots.length, `${url} has links to tap`);
-      await still.close();
-      const ctx = await context(phone);
-      const page = await ctx.newPage();
-      await page.goto(base + url, { waitUntil: "commit" });
-      await page.waitForFunction(() => document.documentElement.classList.contains("typing-started"));
-      const at = spots.at(-1);
-      const unseen = await page.evaluate(({ x, y }) => !document.elementFromPoint(x, y)?.closest("a"), at);
-      assert.ok(unseen, `${url}: nothing to tap there yet`);
-      await page.touchscreen.tap(at.x, at.y);
-      await page.waitForTimeout(400);
-      assert.equal(page.url(), base + url, `${url}: the tap only skipped`);
-      assert.ok(await page.evaluate(() => document.documentElement.classList.contains("typed")));
-      // and the next tap is an ordinary one
-      await page.evaluate(() => addEventListener("click", (e) => { window.__through = !e.defaultPrevented; e.preventDefault(); }));
-      await page.touchscreen.tap(at.x, at.y);
-      await page.waitForTimeout(200);
-      assert.equal(await page.evaluate(() => window.__through), true, `${url}: the next tap works`);
-      await ctx.close();
-    }
-    // a link that is already showing still works on the first click
-    const ctx = await context();
-    const page = await ctx.newPage();
-    await page.goto(base + "/projects/alu/", { waitUntil: "commit" });
-    await page.waitForFunction(() => document.documentElement.classList.contains("typing-started"));
-    await page.click(".side .wordmark");
-    await page.waitForURL(base + "/");
-    await ctx.close();
-    ok("skip: a tap never opens a link that wasn't showing yet, and links that were still work");
-  }
-
-  // ── reduced motion and no JS show the final page immediately ──────────
-  for (const [label, opts] of [["reduced motion", { reducedMotion: "reduce" }], ["JavaScript off", { javaScriptEnabled: false }]]) {
+  // ── nothing waits: the whole page is there at first paint ─────────────
+  for (const [label, opts] of [["scripts on", {}], ["reduced motion", { reducedMotion: "reduce" }], ["JavaScript off", { javaScriptEnabled: false }]]) checks.push(async () => {
     const ctx = await context(opts);
     const page = await ctx.newPage();
-    for (const url of ["/", "/projects/minecraft-adder/"]) {
+    for (const url of pages) {
       await page.goto(base + url, { waitUntil: "domcontentloaded" });
-      const s = await page.evaluate(() => ({ typing: document.documentElement.classList.contains("typing"), hidden: [...document.querySelectorAll(".main .b")].filter((b) => b.getBoundingClientRect().width <= 1).length, pre: document.querySelectorAll("pre.typing").length }));
-      assert.deepEqual(s, { typing: false, hidden: 0, pre: 0 }, `${label} ${url}`);
+      const s = await page.evaluate(() => ({
+        hidden: [...document.querySelectorAll("main h1, main h2, main h3, main p, main li, main figure, main table")]
+          .filter((e) => !e.closest("dialog, .sheet, .bar, .vh, .lane, .rail") && (e.getBoundingClientRect().height < 1 || getComputedStyle(e).opacity !== "1" || getComputedStyle(e).visibility !== "visible"))
+          .map((e) => e.outerHTML.slice(0, 80)),
+        moving: document.getAnimations().length,
+      }));
+      assert.deepEqual(s, { hidden: [], moving: 0 }, `${label} ${url}`);
     }
-    if (!opts.reducedMotion) {
-      await page.setViewportSize({ width: 390, height: 844 });
-      const over = await page.evaluate(() => { const h = document.querySelector(".main h1"); h.scrollIntoView({ block: "center" }); const r = h.getBoundingClientRect(); return document.elementFromPoint(r.left + 20, r.top + r.height / 2)?.closest(".side, h1")?.tagName; });
-      assert.equal(over, "H1", "the page tree doesn't cover the page on a phone");
-      assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector(".side"), "::after").display), "none", "nor dim it");
-      assert.ok(await page.isVisible('.tree [data-slug="projects"]'), "and the pages can still be reached");
+    if (opts.javaScriptEnabled === false) {
+      assert.ok(!(await page.isVisible(".switch")), "no switch that wouldn't work");
+      await page.goto(base + "/projects/minecraft-adder/");
+      assert.match(await page.getAttribute("figure a.act", "href"), /^\/_astro\/.+\.webp$/, "Enlarge is a link to the picture");
+      assert.ok(!(await page.isVisible(".copy, button.act")), "nor buttons that wouldn't");
+      await page.setViewportSize(PHONE.viewport);
+      await page.click(".bar a");
+      assert.ok(await page.$eval("#contents-list", (e) => { const r = e.getBoundingClientRect(); return r.top < innerHeight && r.height > 100; }), "the contents bar goes to a list at the end");
+      assert.ok(await page.isVisible('header a[href="/projects/"]'), "and the pages can still be reached");
     }
-    ok(`${label}: final content shows immediately`);
+    ok(`${label}: every page is complete at once, with nothing moving`);
     await ctx.close();
-  }
+  });
 
-  // ── sidebar ───────────────────────────────────────────────────────────
-  {
+  // ── every page that isn't hidden can be reached by its links ─────────
+  checks.push(async () => {
     const md = {};
     const assets = [];
     for (const f of walk(path.join(ROOT, "content"))) {
@@ -277,69 +152,267 @@ try {
     const config = parseConfig(fs.readFileSync(path.join(ROOT, "site.config.yaml"), "utf8"));
     const tree = buildTree({ markdown: md, assets, reservedSlugs: config.reservedSlugs, includeDrafts: false });
     const expected = [];
-    const visit = (ps) => listed(ps).forEach((p) => (expected.push(p.slug), visit(p.children)));
+    const visit = (ps) => listed(ps).forEach((p) => (expected.push(p.url), visit(p.children)));
     visit(tree.roots);
 
     const ctx = await context();
     const page = await ctx.newPage();
-    await page.goto(base + "/projects/minecraft-adder/");
-    await waitDone(page);
-    assert.deepEqual(await page.$$eval('[role="tree"] [role="treeitem"]', (els) => els.map((e) => e.dataset.slug)), expected, "sidebar matches content/");
-    assert.equal(await page.getAttribute('[aria-current="page"]', "data-slug"), "projects/minecraft-adder");
-    assert.equal(await page.getAttribute('[data-slug="projects"]', "aria-expanded"), "true", "ancestors start expanded");
-    ok(`sidebar: tree matches content/ (${expected.length} pages, hidden and drafts left out)`);
-
-    // keyboard: arrows move, right expands, left collapses
-    // Down from the current page lands on the next item shown: a later page in Projects (only
-    // its direct pages are visible) or, after the last one, the next top-level page.
-    await page.focus('[aria-current="page"]');
-    await page.keyboard.press("ArrowDown");
-    const shown = (s) => s.split("/").length === 1 || (s.startsWith("projects/") && s.split("/").length === 2);
-    const next = expected.slice(expected.indexOf("projects/minecraft-adder") + 1).find(shown);
-    assert.equal(await page.evaluate(() => document.activeElement.dataset.slug), next);
-    await page.focus('[data-slug="tools"]');
-    await page.keyboard.press("ArrowRight");
-    assert.equal(await page.getAttribute('[data-slug="tools"]', "aria-expanded"), "true");
-    await page.keyboard.press("ArrowLeft");
-    assert.equal(await page.getAttribute('[data-slug="tools"]', "aria-expanded"), "false");
-    await page.keyboard.press("Home");
-    assert.equal(await page.evaluate(() => document.activeElement.dataset.slug), "projects");
-    ok("sidebar: keyboard navigation (arrows, Home, expand/collapse)");
-
-    // remembered state: an opened folder and the collapsed rail survive reloads and navigation
-    await page.click('[data-slug="tools"] .chev');
-    await page.click("#railBtn");
-    assert.ok(await page.evaluate(() => document.documentElement.classList.contains("rail")));
-    await page.reload();
-    assert.ok(await page.evaluate(() => document.documentElement.classList.contains("rail")), "rail state persists across reloads");
-    assert.equal(await page.getAttribute("#railBtn", "aria-expanded"), "false");
-    await page.click("#railBtn");
-    await page.goto(base + "/");
-    assert.equal(await page.getAttribute('[data-slug="tools"]', "aria-expanded"), "true", "opened folders persist");
-    assert.ok(!(await page.evaluate(() => document.documentElement.classList.contains("rail"))));
-    ok("sidebar: collapsed rail and open folders persist across reloads (localStorage)");
+    const seen = new Set(["/"]);
+    for (const url of seen) {
+      await page.goto(base + url);
+      const links = await page.$$eval("a[href^='/']", (as) => as.map((a) => new URL(a.href).pathname));
+      for (const l of links) if (pages.includes(l)) seen.add(l);
+      const here = await page.$$eval('header nav a[aria-current]', (as) => as.map((a) => new URL(a.href).pathname));
+      const top = tree.roots.find((r) => url.startsWith(r.url) && !r.fm.hidden);
+      assert.deepEqual(here, top ? [top.url] : [], `${url}: the header says which part you're in`);
+      assert.deepEqual(await page.$$eval("header nav a:not([href='#contact'])", (as) => as.map((a) => new URL(a.href).pathname)), listed(tree.roots).map((r) => r.url), `${url}: the header lists the top-level pages`);
+      const broken = await page.$$eval("a[href^='#']", (as) => as.map((a) => a.getAttribute("href")).filter((h) => !document.getElementById(decodeURIComponent(h.slice(1)))));
+      assert.deepEqual(broken, [], `${url}: links inside the page go somewhere`);
+    }
+    assert.deepEqual([...seen].filter((u) => u !== "/").sort(), expected.sort(), "links reach every page in content/, and no hidden or draft one");
+    ok(`links: all ${expected.length} pages can be reached from the home page; hidden and drafts stay out`);
     await ctx.close();
-  }
+  });
+
+  // ── section links and reloads keep their place ────────────────────────
+  const timed = async () => {
+    const ctx = await context();
+    const page = await ctx.newPage();
+    await page.goto(base + "/projects/alu/#the-critical-path");
+    await settle(page);
+    const top = () => page.$eval("#the-critical-path", (h) => Math.round(h.getBoundingClientRect().top));
+    assert.ok(Math.abs(await top()) < 120, `the section is at the top of the window (${await top()} px)`);
+    await page.goto(base + "/projects/alu/");
+    await settle(page);
+    await page.evaluate(() => window.scrollTo(0, 2500));
+    await page.waitForTimeout(300);
+    await Promise.all([page.waitForEvent("load"), page.evaluate(() => location.reload())]);
+    await settle(page);
+    assert.ok((await page.evaluate(() => scrollY)) > 2000, "a reload keeps the place");
+    ok("section links and reloads keep their place");
+
+    if (IS_CHROMIUM) {
+      await page.goto(base + "/_kitchen-sink/");
+      await settle(page);
+      const from = await page.evaluate(() => performance.now());
+      for (let y = 0; y < 8000; y += 400) await page.evaluate((y) => new Promise((done) => (scrollTo(0, y), requestAnimationFrame(done))), y);
+      const long = (await page.evaluate(() => window.__longTasks)).filter((t) => t.start >= from);
+      assert.deepEqual(long, [], "no long tasks while scrolling");
+      ok("performance: no long tasks (> 50 ms) while the kitchen sink scrolls");
+    }
+    await ctx.close();
+  };
+
+  // ── light and dark ────────────────────────────────────────────────────
+  checks.push(async () => {
+    for (const [system, white] of [["light", true], ["dark", false]]) {
+      const ctx = await context({ colorScheme: system });
+      const page = await ctx.newPage();
+      await page.goto(base + "/");
+      assert.equal((await scheme(page)) === WHITE, white, `with nothing saved, the page follows a ${system} system`);
+      assert.equal(await page.getAttribute(".switch", "aria-checked"), String(!white));
+      assert.equal(await page.evaluate(() => localStorage.length), 0, "and saves nothing by itself");
+      await page.emulateMedia({ colorScheme: white ? "dark" : "light" });
+      assert.equal((await scheme(page)) === WHITE, !white, "and keeps following it");
+      await ctx.close();
+    }
+    const ctx = await context({ colorScheme: "light" });
+    const page = await ctx.newPage();
+    const shared = { theme: "sepia", typing: false, motion: false, sky: { density: 2 } };
+    await page.goto(base + "/projects/");
+    await page.evaluate((s) => localStorage.setItem("design.settings", JSON.stringify(s)), shared);
+    await page.reload();
+    const other = await ctx.newPage();
+    await other.goto(base + "/projects/alu/");
+    await page.bringToFront();
+    await page.click(".switch");
+    assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem("design.settings"))), { ...shared, theme: "dark" }, "the switch writes only `theme`");
+    assert.notEqual(await scheme(page), WHITE);
+    await other.waitForFunction(() => document.documentElement.dataset.theme === "dark");
+    assert.equal(await other.getAttribute(".switch", "aria-checked"), "true", "another open page follows");
+    await page.goto(base + "/projects/minecraft-adder/", { waitUntil: "commit" });
+    await page.waitForSelector("body");
+    assert.equal(await page.getAttribute("html", "data-theme"), "dark", "applied before the page renders");
+    await page.focus(".switch");
+    await page.keyboard.press("Space");
+    assert.equal(await scheme(page), WHITE, "the keyboard works it too");
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("design.settings")).theme), "light");
+
+    // every theme of the shared design counts as the scheme it was drawn in
+    const css = fs.readFileSync(path.join(ROOT, "public/design/tokens.css"), "utf8");
+    const themes = [...css.matchAll(/^:root(?:, |\[)data-theme="([\w-]+)"|^:root, \[data-theme="([\w-]+)"/gm)].map((m) => m[1] ?? m[2]);
+    for (const t of themes) {
+      await page.evaluate((t) => localStorage.setItem("design.settings", JSON.stringify({ theme: t })), t);
+      await page.goto(base + "/design/components.html");
+      const drawn = await page.evaluate((t) => ((document.documentElement.dataset.theme = t), getComputedStyle(document.documentElement).colorScheme), t);
+      await page.goto(base + "/404.html");
+      assert.equal(await page.getAttribute("html", "data-theme"), drawn, `the old theme "${t}"`);
+    }
+    for (const bad of ["{oops", "[]", '{"theme":"nope"}']) {
+      await page.evaluate((v) => localStorage.setItem("design.settings", v), bad);
+      await page.reload();
+      assert.equal(await scheme(page), WHITE, `${bad} falls back to the system`);
+    }
+    ok(`switch: follows the system, writes only its own field, no flash, other tabs follow, all ${themes.length} old themes still mean light or dark`);
+    await ctx.close();
+  });
+
+  // ── a write-up's contents ─────────────────────────────────────────────
+  checks.push(async () => {
+    const ctx = await context({ reducedMotion: "reduce" });
+    const page = await ctx.newPage();
+    await page.goto(base + "/projects/alu/");
+    await settle(page);
+    const heads = await page.$$eval("article > h2.h", (hs) => hs.map((h) => h.id));
+    assert.deepEqual(await page.$$eval(".rail .toc a", (as) => as.map((a) => a.hash.slice(1))), heads, "the bus lists every section");
+    const on = () => page.$$eval(".rail .toc li", (ls) => ls.flatMap((l, i) => (l.querySelector(".seg.on") && l.querySelector("a[aria-current]") ? [i] : [])));
+    assert.deepEqual(await on(), [], "nothing is marked above the first section");
+    for (const i of [1, heads.length - 2]) {
+      await page.click(`.rail .toc li:nth-child(${i + 1}) a`);
+      await page.waitForFunction((i) => document.querySelectorAll(".rail .toc li")[i].querySelector(".seg.on"), i);
+      assert.deepEqual(await on(), [i], "the section you're in is the filled one");
+      const at = await page.evaluate((i) => { const c = document.querySelector(".rail .cursor").getBoundingClientRect(), li = document.querySelectorAll(".rail .toc li")[i].getBoundingClientRect(); return c.top >= li.top - 2 && c.bottom <= li.bottom + 2; }, i);
+      assert.ok(at, "and the cursor line is on it");
+    }
+    await page.evaluate(() => scrollTo(0, 0));
+    await page.waitForFunction(() => !document.querySelector(".rail .seg.on"));
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    await page.waitForFunction((n) => document.querySelectorAll(".rail .toc li")[n - 1].querySelector(".seg.on"), heads.length);
+    await ctx.close();
+
+    const phone = await context({ ...PHONE, reducedMotion: "reduce" });
+    const p = await phone.newPage();
+    await p.goto(base + "/projects/alu/");
+    await settle(p);
+    await p.tap(".bar button");
+    assert.ok(await p.isVisible("dialog.sheet"), "the bar opens the contents");
+    assert.ok(await p.evaluate(() => document.querySelector("dialog.sheet").contains(document.activeElement)), "and takes the focus there");
+    await p.screenshot({ path: path.join(SHOTS, "contents.png") });
+    await p.tap("dialog.sheet .toc li:nth-child(3) a");
+    await p.waitForFunction(() => !document.querySelector("dialog.sheet").open);
+    assert.equal(await p.evaluate(() => document.activeElement.id), heads[2], "a section closes it and gets the focus");
+    await p.waitForFunction((h) => document.querySelector(".bar .where").textContent.trim() === h, await p.$eval(`.sheet .toc li:nth-child(3)`, (l) => l.textContent.trim()));
+    await p.tap(".bar button");
+    await p.keyboard.press("Escape");
+    assert.ok(!(await p.isVisible("dialog.sheet")), "Escape closes it");
+    assert.ok(await p.evaluate(() => !!document.activeElement.closest(".bar")), "and gives the focus back");
+    await p.tap(".bar button");
+    await p.touchscreen.tap(195, 40);
+    assert.ok(!(await p.isVisible("dialog.sheet")), "so does tapping above it");
+    ok("contents: the bus and the bar follow your place; the sheet opens, closes and moves the focus");
+    await phone.close();
+  });
+
+  // ── the figure viewer ─────────────────────────────────────────────────
+  checks.push(async () => {
+    const ctx = await context({ reducedMotion: "reduce" });
+    const page = await ctx.newPage();
+    await page.goto(base + "/projects/alu/");
+    await settle(page);
+    assert.equal(await page.evaluate(() => performance.getEntriesByType("resource").filter((r) => /alu-expanded\./.test(r.name)).length), 0, "the 16,000 px picture isn't loaded with the page");
+    const scale = () => page.$eval("dialog.viewer .stage > *", (e) => new DOMMatrix(getComputedStyle(e).transform).a);
+    const where = () => page.$eval("dialog.viewer .stage > *", (e) => { const m = new DOMMatrix(getComputedStyle(e).transform); return [m.e, m.f].map(Math.round); });
+    const figures = await page.$$("figure.fig");
+    for (const f of figures) {
+      const b = await f.$("button[data-zoom]");
+      await b.scrollIntoViewIfNeeded();
+      await b.click();
+      assert.ok(await page.isVisible("dialog.viewer"));
+      const fits = await page.$eval("dialog.viewer .stage", (s) => { const a = s.getBoundingClientRect(), b = s.firstElementChild.getBoundingClientRect(); return b.width <= a.width + 1 && b.height <= a.height + 1; });
+      assert.ok(fits, "it opens with the whole picture in view");
+      assert.ok((await page.textContent("dialog.viewer .cap")).length > 3, "and says what it is");
+      await page.keyboard.press("Escape");
+      assert.ok(await b.evaluate((e) => e === document.activeElement), "Escape closes it and gives the focus back");
+    }
+    const big = await page.$("figure:has(img[data-full])");
+    await (await big.$("button[data-zoom]")).click();
+    await page.waitForFunction(() => /alu-expanded\./.test(document.querySelector("dialog.viewer img").src), null, { timeout: 30000 });
+    const whole = await scale();
+    await page.click('[data-z="in"]');
+    assert.ok((await scale()) > whole, "+ zooms in");
+    await page.focus("dialog.viewer .stage");
+    const before = await where();
+    await page.keyboard.press("ArrowRight");
+    assert.ok((await where())[0] < before[0], "arrow keys move the picture");
+    await page.mouse.move(700, 500);
+    const zoomed = await scale();
+    await page.mouse.wheel(0, -300);
+    await page.waitForFunction((z) => new DOMMatrix(getComputedStyle(document.querySelector("dialog.viewer .stage > *")).transform).a > z, zoomed);
+    const held = await where();
+    await page.mouse.down();
+    await page.mouse.move(640, 470, { steps: 4 });
+    await page.mouse.up();
+    assert.notDeepEqual(await where(), held, "dragging moves it");
+    await page.click('[data-z="full"]');
+    assert.ok(Math.abs((await scale()) - 1) < 1e-6, "1:1 is the picture's own size");
+    await page.screenshot({ path: path.join(SHOTS, "viewer.png") });
+    await page.keyboard.press("0");
+    assert.ok(Math.abs((await scale()) - whole) < 1e-6, "0 fits it again");
+    assert.ok(await page.isDisabled('[data-z="out"]'), "and there's nothing further out");
+    await page.click('[data-z="close"]');
+    assert.ok(!(await page.isVisible("dialog.viewer")));
+    await page.goto(base + "/_kitchen-sink/");
+    await settle(page);
+    for (const kind of ["mermaid", "wavedrom"]) {
+      await page.click(`figure.${kind} button[data-zoom]`);
+      assert.ok(await page.$eval("dialog.viewer .stage svg", (s) => s.getBoundingClientRect().width > 300), `${kind}: diagrams enlarge too`);
+      await page.keyboard.press("Escape");
+    }
+    ok(`viewer: all ${figures.length} ALU pictures and the diagrams open whole, zoom by button, wheel and key, drag, and give the focus back`);
+    await ctx.close();
+  });
+
+  // ── anything too wide scrolls inside itself, with a track ─────────────
+  checks.push(async () => {
+    const ctx = await context({ ...PHONE, reducedMotion: "reduce" });
+    const page = await ctx.newPage();
+    let scrolling = 0;
+    for (const url of pages) {
+      await page.goto(base + url);
+      await settle(page);
+      const bad = await page.$$eval(".strip", (all) => all.filter((s) => (s.scrollWidth > s.clientWidth + 2) !== (s.tabIndex === 0 && !!s.getAttribute("aria-label") && s.nextElementSibling.getBoundingClientRect().height > 0)).map((s) => s.outerHTML.slice(0, 100)));
+      assert.deepEqual(bad, [], `${url}: exactly the strips that overflow can be focused, are named and show their track`);
+      scrolling += await page.$$eval(".strip.over", (s) => s.length);
+    }
+    assert.ok(scrolling > 5, `some do overflow (${scrolling})`);
+    await page.goto(base + "/projects/minecraft-adder/");
+    await settle(page);
+    const s = page.locator(".strip.over").first();
+    await s.focus();
+    const left = () => s.evaluate((e) => parseFloat(e.nextElementSibling.firstElementChild.style.left));
+    assert.equal(await left(), 0);
+    for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowRight");
+    await page.waitForFunction(() => document.activeElement.scrollLeft > 20);
+    await page.waitForTimeout(200);
+    assert.ok((await left()) > 1, "arrow keys scroll it, and the track follows");
+    ok(`strips: ${scrolling} on a phone scroll by themselves, by keyboard too, each with a track`);
+    await ctx.close();
+  });
 
   // ── kitchen sink renders everything ───────────────────────────────────
-  {
+  checks.push(async () => {
     const ctx = await context(IS_CHROMIUM ? { reducedMotion: "reduce", permissions: ["clipboard-read", "clipboard-write"] } : { reducedMotion: "reduce" });
     const page = await ctx.newPage();
     await page.goto(base + "/_kitchen-sink/");
     await page.waitForLoadState("networkidle");
-    for (const sel of [".katex-display .katex", ".katex", ".math-error", "figure.code pre.shiki .line", "figure.code .line.hl", "figure.mermaid svg", "figure.wavedrom svg", ".diagram-error", ".note.sd-callout:not(.sd-warn)", ".note.sd-callout.sd-warn", ".cards .card", ".cards.one .card", "figure.fig figcaption", "table", ".footnotes", ".contains-task-list"]) {
+    for (const sel of [".eq math[display=block]", "p math", ".note.err", "figure.code pre .l", "figure.code .l.hit", "figure.code .k", "figure.code .cm", "figure.mermaid svg", "figure.wavedrom svg", ".note:not(.warn, .err)", ".note.warn", "p.line a", "figure.fig figcaption", "table", "table.settle .lane", ".fns", ".tasks", "mark", ".btn"]) {
       assert.ok(await page.$(sel), `kitchen sink has ${sel}`);
     }
-    const langs = await page.$$eval("figure.code", (fs) => fs.map((f) => f.dataset.lang));
-    for (const l of ["verilog", "systemverilog", "vhdl", "c", "cpp", "python", "matlab", "asm", "tcl", "bash", "json", "yaml"]) assert.ok(langs.includes(l), `code block for ${l}`);
-    assert.ok(await page.evaluate(() => document.fonts.check("16px KaTeX_Main")), "KaTeX fonts load from the site");
+    const langs = await page.$$eval("figure.code figcaption > span", (fs) => fs.map((f) => f.firstChild?.data?.replace(/, $/, "")));
+    for (const l of ["Verilog", "SystemVerilog", "VHDL", "C", "C++", "Python", "MATLAB", "Assembly", "Tcl", "Shell", "JSON", "YAML"]) assert.ok(langs.includes(l), `code block for ${l}`);
+    const fonts = await page.evaluate(() => [...document.fonts].filter((f) => f.status === "loaded").map((f) => f.family.replace(/"/g, "")));
+    for (const f of ["atkinson", "atkinson-mono", "fira-math"]) assert.ok(fonts.includes(f), `${f} loads from the site`);
     assert.ok(await page.isVisible("figure.code .copy"), "copy buttons are shown");
+    await page.click("figure.code .copy");
+    await page.waitForFunction(() => document.querySelector("[role=status]").textContent === "Code copied");
     if (IS_CHROMIUM) {
-      // Playwright can only grant clipboard access in Chromium.
-      await page.click("figure.code .copy");
-      assert.match(await page.evaluate(() => navigator.clipboard.readText()), /^module counter/);
+      assert.match(await page.evaluate(() => navigator.clipboard.readText()), /^module counter[^\n]*\n {2}\S/, "with its line breaks");
+      await page.click("#text .self");
+      await page.waitForFunction(() => document.querySelector("[role=status]").textContent === "Link copied");
+      assert.equal(await page.evaluate(() => navigator.clipboard.readText()), base + "/_kitchen-sink/#text", "# copies the section's address");
     }
-    ok("kitchen sink: math, code (12 languages), Mermaid, WaveDrom, callouts, cards, figures, tables, footnotes, copy button");
+    assert.ok((await page.textContent("#text")).startsWith("Text"), "the heading stays as it was");
+    ok("kitchen sink: math, code (12 languages), Mermaid, WaveDrom, notes, links, figures, tables, footnotes, marks, copying");
 
     // WaveDrom's wave segments are <use> copies; if their styling doesn't reach them they
     // render as solid black (that happened in Firefox). Count near-black pixels.
@@ -361,133 +434,80 @@ try {
     assert.ok(dark < 0.002, `WaveDrom diagram is ${(dark * 100).toFixed(1)}% near-black pixels (its shapes lost their styling)`);
     ok(`WaveDrom: wave shapes are styled, no black fills (${(dark * 100).toFixed(2)}% near-black)`);
     await page.screenshot({ path: path.join(SHOTS, "kitchen-sink.png"), fullPage: true });
-    for (const [url, name] of [["/projects/", "category"], ["/projects/minecraft-adder/", "project"], ["/nope/", "404"]]) {
+    for (const [url, name] of [["/", "home"], ["/projects/", "category"], ["/tools/", "tools"], ["/projects/minecraft-adder/", "project"], ["/nope/", "404"]]) {
       await page.goto(base + url);
       await page.screenshot({ path: path.join(SHOTS, `${name}.png`), fullPage: name === "project" });
     }
-    assert.equal(await page.textContent(".notfound h1"), "Nothing here.");
-    assert.ok(await page.$(".side .tree"), "the 404 page keeps the sidebar");
-    ok("screenshots saved; 404 page keeps the sidebar");
+    assert.equal(await page.textContent("h1"), "Nothing here.");
+    assert.ok(await page.isVisible('header a[href="/projects/"]'), "the 404 page keeps the header");
+    assert.ok(await page.$("#contact"), "and a way to get in touch");
+    ok("screenshots saved; 404 page keeps the header");
     await ctx.close();
-  }
+  });
 
-  // ── contrast over the sky ─────────────────────────────────────────────
-  {
-    // The worst case is the haze's brightest point with the brightest star of every
-    // layer on top of it, so measure each part on its own and add them up.
-    const ctx = await context({ reducedMotion: "reduce" });
+  // ── reading: contrast, diagrams, targets and focus, in both schemes ───
+  for (const theme of ["light", "dark"]) checks.push(async () => {
+    const ctx = await context({ reducedMotion: "reduce", colorScheme: theme });
     const page = await ctx.newPage();
-    await page.goto(base + "/404.html");
-    await page.waitForSelector(".sky-layer:nth-child(4)", { state: "attached" }); // the haze, then three star layers
-    const ink3 = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--ink-3").trim());
-    const shot = async (show) => {
-      await page.evaluate((show) => {
-        document.querySelector(".shell").style.visibility = "hidden";
-        document.querySelector(".haze").style.visibility = show === "haze" ? "" : "hidden";
-        document.querySelectorAll(".sky-layer").forEach((e, i) => (e.style.visibility = show === i ? "" : "hidden"));
-      }, show);
-      return (await page.screenshot()).toString("base64");
-    };
-    const shots = { bare: await shot(null), haze: await shot("haze"), layers: [await shot(0), await shot(1), await shot(2)] };
-    const analysis = await browser.newPage(); // no CSP here, so the screenshots can be decoded on a canvas
-    const r = await analysis.evaluate(async ({ shots, ink3 }) => {
-      const lin = (c) => ((c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-      const lum = (d, i) => 0.2126 * lin(d[i]) + 0.7152 * lin(d[i + 1]) + 0.0722 * lin(d[i + 2]);
-      const pixels = async (b64) => {
-        const img = new Image();
-        img.src = "data:image/png;base64," + b64;
-        await img.decode();
-        const c = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height });
-        const g = c.getContext("2d");
-        g.drawImage(img, 0, 0);
-        return g.getImageData(0, 0, c.width, c.height).data;
-      };
-      const bare = await pixels(shots.bare);
-      const peak = (d) => { let m = 0; for (let i = 0; i < d.length; i += 4) m = Math.max(m, lum(d, i)); return m; };
-      const delta = (d) => { let m = 0; for (let i = 0; i < d.length; i += 4) m = Math.max(m, lum(d, i) - lum(bare, i)); return m; };
-      const haze = peak(await pixels(shots.haze));
-      const stars = [];
-      for (const s of shots.layers) stars.push(delta(await pixels(s)));
-      const hex = ink3.replace("#", "");
-      const text = 0.2126 * lin(parseInt(hex.slice(0, 2), 16)) + 0.7152 * lin(parseInt(hex.slice(2, 4), 16)) + 0.0722 * lin(parseInt(hex.slice(4, 6), 16));
-      const worst = haze + stars.reduce((a, b) => a + b, 0);
-      return { haze, stars, worst, ratio: (text + 0.05) / (worst + 0.05) };
-    }, { shots, ink3 });
-    assert.ok(r.ratio >= 4.5, `--ink-3 over the brightest possible sky is ${r.ratio.toFixed(2)}:1 (needs 4.5)`);
-    assert.ok(r.stars.every((s) => s > 0.001), "every star layer is actually visible");
-    ok(`contrast: --ink-3 stays ${r.ratio.toFixed(2)}:1 over the brightest possible sky (haze ${r.haze.toFixed(4)} + stars ${r.stars.map((s) => s.toFixed(4)).join(" + ")})`);
-    await analysis.close();
-    await ctx.close();
-  }
-
-  // ── the settings panel (public/design/ui.js) ──────────────────────────
-  {
-    const ctx = await context({ reducedMotion: "reduce" });
-    const page = await ctx.newPage();
-    await page.goto(base + "/projects/");
-    const stars = () => page.$$eval(".sky circle", (c) => c.length);
-    const before = await stars();
-    assert.ok(before > 0, "stars are drawn");
-    await page.click(".side-foot #designSettings");
-    assert.ok(await page.isVisible(".sd-panel"), "the gear opens the panel");
-    const listed = await page.$$eval("[data-theme-pick]", (b) => b.map((e) => e.dataset.themePick));
-    const fromTokens = [...fs.readFileSync(path.join(ROOT, "public/design/tokens.css"), "utf8").matchAll(/^:root(?:, |\[)data-theme="([\w-]+)"|^:root, \[data-theme="([\w-]+)"/gm)].map((m) => m[1] ?? m[2]);
-    assert.deepEqual(listed, ["auto", ...fromTokens], "every theme in tokens.css is offered, in order");
-    await page.click('[data-theme-pick="console"]');
-    assert.equal(await page.getAttribute("html", "data-theme"), "console");
-    assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), "rgb(0, 0, 0)");
-    await page.fill('[data-range="density"]', "2");
-    await page.waitForFunction((n) => document.querySelectorAll(".sky circle").length > n, before);
-    await page.click('[data-check="typing"]');
-    await page.keyboard.press("Escape");
-    assert.ok(!(await page.isVisible(".sd-panel")), "Escape closes the panel");
-
-    // Saved for the next visit, applied before the first paint, and shared by every page.
-    await page.goto(base + "/projects/minecraft-adder/", { waitUntil: "commit" });
-    await page.waitForSelector("body");
-    assert.equal(await page.getAttribute("html", "data-theme"), "console", "theme applied before the page renders");
-    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("design.settings")));
-    assert.equal(saved.theme, "console");
-    assert.equal(saved.sky.density, 2);
-    assert.equal(saved.typing, false);
-    await page.reload();
-    assert.equal(await page.evaluate(() => document.documentElement.classList.contains("typing")), false, "typing effect off");
-
-    // Stars off, then reset everything.
-    await page.click("#designSettings");
-    await page.click('[data-sky-check="stars"]');
-    assert.equal(await stars(), 0, "stars can be switched off");
-    await page.click("[data-reset]");
-    assert.equal(await page.getAttribute("html", "data-theme"), "dark");
-    assert.equal(await stars(), before, "reset brings the default sky back");
-    assert.equal(await page.evaluate(() => localStorage.getItem("design.settings")), null);
-    await page.screenshot({ path: path.join(SHOTS, "settings.png") });
-    ok(`settings: the gear lists all ${fromTokens.length} themes; theme, sky and typing changes apply at once, persist and reset`);
-    await ctx.close();
-  }
-
-  // ── narrow window: no sideways scrolling, sidebar collapses ───────────
-  {
-    const ctx = await context({ viewport: { width: 400, height: 800 } });
-    const page = await ctx.newPage();
-    for (const url of ["/", ...contentPages]) {
+    let least = Infinity;
+    for (const url of [...pages, "/404.html"]) {
       await page.goto(base + url);
-      const s = await page.evaluate(() => ({ w: document.documentElement.scrollWidth, rail: document.documentElement.classList.contains("rail") }));
-      assert.deepEqual(s, { w: 400, rail: true }, `${url} at 400 px`);
+      const r = await page.evaluate(() => {
+        const parse = (c) => { let m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)/.exec(c); if (m) return [+m[1] / 255, +m[2] / 255, +m[3] / 255, m[4] === undefined ? 1 : +m[4]]; m = /color\(srgb ([\d.e-]+) ([\d.e-]+) ([\d.e-]+)(?: \/ ([\d.]+))?\)/.exec(c); return m ? [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]] : null; };
+        const over = (t, u) => t.slice(0, 3).map((v, i) => v * t[3] + u[i] * (1 - t[3])).concat(1);
+        const behind = (el) => { const st = []; for (let e = el; e; e = e.parentElement) { const c = parse(getComputedStyle(e).backgroundColor); if (c && c[3] > 0) { st.push(c); if (c[3] >= 1) break; } } return st.reverse().reduce((a, c) => over(c, a), [1, 1, 1, 1]); };
+        const lum = (c) => c.slice(0, 3).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((n, v, i) => n + v * [0.2126, 0.7152, 0.0722][i], 0);
+        const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+        let min = Infinity, what = "", mark = null;
+        const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        for (let n; (n = walk.nextNode()); ) {
+          const el = n.parentElement;
+          if (!n.data.trim() || el.closest("script, dialog, .vh, .skip") || !el.getClientRects().length) continue;
+          const svg = el.closest("svg"), fg = parse(svg && !(el instanceof HTMLElement) ? getComputedStyle(el).fill : getComputedStyle(el).color);
+          if (!fg || (!fg[3] && el.closest("math"))) continue; // an overbar: its character gives way to a drawn line
+          const bg = behind(el), c = ratio(over(fg, bg), bg);
+          if (c < min) { min = c; what = n.data.trim().slice(0, 24); }
+        }
+        return { min, what };
+      });
+      assert.ok(r.min >= 4.5, `${theme} ${url}: "${r.what}" is ${r.min.toFixed(2)}:1`);
+      least = Math.min(least, r.min);
     }
-    ok("narrow window: no horizontal page scroll; the sidebar starts as a rail");
-    await ctx.close();
-  }
+    ok(`contrast, ${theme}: all text on every page is at least ${least.toFixed(2)}:1, code and marked words included`);
 
-  // ── diagrams stay legible: they scroll in their figure rather than shrink their text ──
-  {
+    // Tab reaches every control, and each one shows a ring
+    for (const url of ["/", "/projects/", "/tools/", "/projects/minecraft-adder/", "/tools/prereqflow-notes/"]) {
+      await page.goto(base + url);
+      await settle(page);
+      const reachable = await page.$$eval("a[href], button:not([disabled]), [tabindex='0']", (es) => es.filter((e) => e.getClientRects().length && getComputedStyle(e).visibility === "visible").length);
+      const seen = new Set();
+      for (let i = 0; i < reachable + 2; i++) {
+        await page.keyboard.press("Tab");
+        const f = await page.evaluate(() => {
+          const el = document.activeElement;
+          if (!el || el === document.body) return null;
+          const cs = getComputedStyle(el);
+          return { key: [...document.querySelectorAll("*")].indexOf(el), what: el.outerHTML.slice(0, 80), ring: cs.outlineStyle !== "none" && parseFloat(cs.outlineWidth) >= 2 };
+        });
+        if (!f) continue;
+        assert.ok(f.ring, `${theme} ${url}: focus ring on ${f.what}`);
+        seen.add(f.key);
+      }
+      assert.ok(seen.size >= reachable, `${url}: Tab reaches every control (${seen.size} of ${reachable})`);
+    }
+    ok(`focus, ${theme}: Tab reaches every control, each with a ring`);
+    await ctx.close();
+  });
+
+  checks.push(async () => {
     const ctx = await context({ reducedMotion: "reduce" });
     const page = await ctx.newPage();
-    for (const url of ["/projects/minecraft-adder/", "/_kitchen-sink/"]) {
+    for (const [width, url] of [[1440, "/projects/minecraft-adder/"], [1440, "/_kitchen-sink/"], [390, "/projects/minecraft-adder/"], [390, "/_kitchen-sink/"]]) {
+      await page.setViewportSize({ width, height: 900 });
       await page.goto(base + url);
       const smallest = await page.evaluate(() => {
         let min = Infinity, where = "";
-        for (const svg of document.querySelectorAll("figure.diagram svg")) {
+        for (const svg of document.querySelectorAll("figure.mermaid svg, figure.wavedrom svg")) {
           for (const el of svg.querySelectorAll("text, foreignObject span, foreignObject p, foreignObject div")) {
             if (!el.textContent.trim() || el.querySelector("span, p, div")) continue;
             const h = el.getBoundingClientRect().height;
@@ -496,38 +516,59 @@ try {
         }
         return { min, where };
       });
-      assert.ok(smallest.min >= 9.5, `${url}: diagram text "${smallest.where}" renders ${smallest.min.toFixed(1)}px tall; diagrams should scroll before their text gets this small`);
+      assert.ok(smallest.min >= 9.5, `${url} at ${width} px: diagram text "${smallest.where}" renders ${smallest.min.toFixed(1)}px tall; diagrams should scroll before their text gets this small`);
     }
-    ok("diagrams: no label renders smaller than 9.5 px at 1440 px (wide ones scroll in their figure)");
-
-    // Syntax colours keep 4.5:1 on the code well, highlighted lines included, dark and light.
-    for (const theme of ["dark", "light", "retro", "sepia"]) {
-      await page.addInitScript((t) => localStorage.setItem("design.settings", JSON.stringify({ theme: t })), theme);
-      await page.goto(base + "/_kitchen-sink/");
-      const worst = await page.evaluate(() => {
-        const parse = (c) => { let m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)/.exec(c); if (m) return [+m[1] / 255, +m[2] / 255, +m[3] / 255, m[4] === undefined ? 1 : +m[4]]; m = /color\(srgb ([\d.e-]+) ([\d.e-]+) ([\d.e-]+)(?: \/ ([\d.]+))?\)/.exec(c); return m ? [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]] : null; };
-        const over = (t, u) => t.slice(0, 3).map((v, i) => v * t[3] + u[i] * (1 - t[3])).concat(1);
-        const behind = (el) => { const st = []; for (let e = el; e; e = e.parentElement) { const c = parse(getComputedStyle(e).backgroundColor); if (c && c[3] > 0) { st.push(c); if (c[3] >= 1) break; } } return st.reverse().reduce((a, c) => over(c, a), [1, 1, 1, 1]); };
-        const lum = (c) => c.slice(0, 3).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((n, v, i) => n + v * [0.2126, 0.7152, 0.0722][i], 0);
-        const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
-        let min = Infinity, what = "";
-        for (const el of document.querySelectorAll("figure.code .line span")) {
-          if (!el.textContent.trim() || el.children.length) continue;
-          const fg = parse(getComputedStyle(el).color), bg = behind(el);
-          const r = ratio(over(fg, bg), bg);
-          if (r < min) { min = r; what = el.textContent.trim().slice(0, 16); }
-        }
-        return { min, what };
-      });
-      assert.ok(worst.min >= 4.5, `theme "${theme}": code token "${worst.what}" is ${worst.min.toFixed(2)}:1 on the code well`);
-    }
-    await page.addInitScript(() => localStorage.removeItem("design.settings"));
-    ok("code: every syntax colour keeps 4.5:1 on the code well (night, paper, retro, sepia)");
+    ok("diagrams: no label renders smaller than 9.5 px on a desktop or a phone (wide ones scroll in their figure)");
     await ctx.close();
-  }
+  });
+
+  // ── every width, from a small phone up: the page never scrolls sideways ──
+  checks.push(async () => {
+    const ctx = await context();
+    const page = await ctx.newPage();
+    for (const url of [...pages, "/404.html"]) {
+      await page.goto(base + url);
+      await settle(page);
+      for (const width of [320, 390, 400, 599, 600, 768, 1119, 1120, 1440, 2000]) {
+        await page.setViewportSize({ width, height: 800 });
+        const s = await page.evaluate(() => {
+          const shown = (e) => e.getClientRects().length && getComputedStyle(e).visibility === "visible";
+          const nav = [...document.querySelectorAll("header a, header button")].filter(shown).map((e) => e.getBoundingClientRect());
+          return {
+            w: document.documentElement.scrollWidth,
+            clipped: [...document.querySelectorAll("main p, main li, main h1, main h2, main h3, figcaption")].filter((e) => shown(e) && !e.closest(".strip, .vh, dialog") && e.getBoundingClientRect().right > innerWidth + 1).map((e) => e.outerHTML.slice(0, 80)),
+            navOverlaps: nav.some((a, i) => nav.slice(i + 1).some((b) => a.right > b.left + 1 && b.right > a.left + 1 && a.bottom > b.top + 1 && b.bottom > a.top + 1)),
+            short: innerWidth < 600 ? [...document.querySelectorAll("header a, header button, .bar a, .bar button, .btn")].filter((e) => shown(e) && e.getBoundingClientRect().height < 43.5).map((e) => e.outerHTML.slice(0, 80)) : [],
+          };
+        });
+        assert.deepEqual(s, { w: width, clipped: [], navOverlaps: false, short: [] }, `${url} at ${width} px`);
+      }
+    }
+    await ctx.close();
+    ok("widths: 320 to 2,000 px, no page scrolls sideways, nothing is cut off, targets stay 44 px tall");
+  });
+
+  // ── paper ─────────────────────────────────────────────────────────────
+  checks.push(async () => {
+    const ctx = await context({ reducedMotion: "reduce" });
+    const page = await ctx.newPage();
+    await choose(page, { theme: "dark" });
+    await page.goto(base + "/projects/alu/");
+    await settle(page);
+    await page.emulateMedia({ media: "print" });
+    await page.setViewportSize({ width: 720, height: 1000 });
+    assert.equal(await scheme(page), WHITE, "a dark page still prints on white");
+    const shown = await page.$$eval("header nav, .switch, .rail, .bar, .act, .self, .track, dialog, .skip", (es) => es.filter((e) => e.getClientRects().length).map((e) => e.className));
+    assert.deepEqual(shown, [], "and without its controls");
+    const wide = await page.$$eval("article img, article svg:not(.icon), article table", (es) => es.filter((e) => e.getBoundingClientRect().right > innerWidth + 1).map((e) => e.outerHTML.slice(0, 90)));
+    assert.deepEqual(wide, [], "every picture fits the paper");
+    if (IS_CHROMIUM) await page.pdf({ path: path.join(SHOTS, "alu.pdf"), format: "Letter" });
+    ok("paper: black on white, no controls, whole pictures");
+    await ctx.close();
+  });
 
   // ── the shared components (/design/components.html), in every theme ──
-  {
+  checks.push(async () => {
     const themeNames = [...fs.readFileSync(path.join(ROOT, "public/design/tokens.css"), "utf8").matchAll(/^:root(?:, |\[)data-theme="([\w-]+)"|^:root, \[data-theme="([\w-]+)"/gm)].map((m) => m[1] ?? m[2]);
     const ctx = await context({ reducedMotion: "reduce" });
     const page = await ctx.newPage();
@@ -604,7 +645,15 @@ try {
     assert.equal(await p2.evaluate(() => document.documentElement.scrollWidth), 390, "components at 390 px: no sideways scroll");
     await phone.close();
     ok(`components: text and field borders readable in all ${themeNames.length} themes, every control reachable by Tab with a ring, fits a phone`);
-  }
+  });
+
+  // The checks share nothing but the browser, so they run side by side, and one that fails
+  // doesn't hide the others. The one that times the page goes first, alone.
+  const failed = [];
+  const run = (check) => check().catch((e) => { failed.push(e); console.error(`FAILED [${BROWSER}]`, e); });
+  await run(timed);
+  await Promise.all(Array.from({ length: 4 }, async () => { while (checks.length) await run(checks.shift()); }));
+  assert.equal(failed.length, 0, `${failed.length} checks failed (above)`);
 
   assert.deepEqual(problems, [], "no console errors and no CSP violations");
   ok("no console errors and no CSP violations on any page");

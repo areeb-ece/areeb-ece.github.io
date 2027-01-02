@@ -134,6 +134,8 @@ dialog.sheet[open] { animation: rise var(--slow) var(--ease); }
   .page > .flow:not(.bar), .page > .intro:not(.bar) { margin-left: calc(var(--rail) + var(--gap)); }
   .flow > * { max-width: var(--measure); }
   .flow > .fig.wide { max-width: var(--wide); }
+  /* a narrow diagram keeps its Enlarge within reach */
+  .flow > .fig.bare { max-width: min(var(--wide), max(var(--measure), var(--w))); }
 
   .write { display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); column-gap: var(--gap); align-items: start; }
   .page.write > .flow:not(.bar) { margin-left: 0; }

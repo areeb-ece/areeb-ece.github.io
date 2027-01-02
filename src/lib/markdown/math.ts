@@ -45,6 +45,12 @@ function drawBars(node: Root | Element) {
   }
 }
 
+/** TeX leaves no space before a sign that starts a formula ("sum $= 13$") or after one that ends it. */
+function closeUp(kids: Element[]) {
+  if (kids[0]?.tagName === "mo") kids[0].properties.lspace = "0";
+  if (kids.at(-1)?.tagName === "mo") kids.at(-1)!.properties.rspace = "0";
+}
+
 export interface MathError { message: string; source: string }
 
 const isMath = (c: any, kind: string) => c.tagName === "code" && Array.isArray(c.properties?.className) && c.properties.className.includes(kind);
@@ -73,6 +79,8 @@ export function renderMath(tree: Root, display: (math: Element) => ElementConten
         if (sem?.tagName === "semantics") math.children = elements(sem).slice(0, 1);
         fixMathml(math);
         drawBars(math);
+        const row = elements(math)[0];
+        if (row) closeUp(elements(row));
         return math.properties.display === "block" ? display(math) : math;
       }
       visit(c);

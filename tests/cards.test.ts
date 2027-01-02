@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildTree } from "../src/lib/tree.ts";
 import { resolveTo } from "../src/lib/markdown/pipeline.ts";
+import { renderMarkdown } from "../src/lib/markdown/pipeline.ts";
 import { readFixture, renderAll, tree, page } from "./helpers.ts";
 
 test("card paths resolve absolute and relative to the page", () => {
@@ -49,4 +50,12 @@ test("a card without `to`, an unknown directive, or junk inside :::cards is repo
   assert.throws(() => renderAll(tree({ "content/a/index.md": page("A", "", "::video{src=x}") })), /unknown block "::video"/);
   assert.throws(() => renderAll(tree({ "content/a/index.md": page("A", "", ":::tip\nx\n:::") })), /unknown block ":::tip"/);
   assert.throws(() => renderAll(tree({ "content/a/index.md": page("A", "", ":::cards\nhello\n:::") })), /inside :::cards, put only ::card/);
+});
+
+test("a card becomes a linked title, then its description", () => {
+  const t = tree({ "content/b/index.md": page("B & co", 'description: "What <it> is."\n') });
+  const draw = (md: string) => renderMarkdown(md, { file: "a", dir: "content", url: "/", findPage: (s) => t.bySlug.get(s), image: () => undefined }).map((b) => b.html).join("");
+  const line = '<p class="line"><a href="/b/">B &amp; co</a><br>What &lt;it&gt; is.</p>';
+  assert.equal(draw('::card{to="/b"}'), line);
+  assert.equal(draw(':::cards\n::card{to="/b"}\n::card{to="/b"}\n:::'), line + line);
 });

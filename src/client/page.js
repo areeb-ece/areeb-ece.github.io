@@ -54,7 +54,8 @@ addEventListener("scroll", (e) => { if (e.target.classList?.contains("strip")) m
 
 /* ── Contents: the sheet, and your place on the bus ───────────── */
 const heads = $(".rail") ? $$("article > h2.h") : [];
-let sheet;
+// a section near the end can be too short to reach the line: a link to it counts all the same
+let sheet, aimed = -1;
 if (heads.length) {
   $(".rail .toc").append(Object.assign(el("span", { className: "cursor" }), { ariaHidden: "true" }));
   const link = $(".bar a"), list = $("nav.sheet");
@@ -73,7 +74,8 @@ function spy() {
   const line = innerHeight * 0.3, tops = heads.map((h) => h.getBoundingClientRect().top);
   const end = ($(".out") ?? $("article")).getBoundingClientRect()[$(".out") ? "top" : "bottom"];
   const atEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 4;
-  const at = atEnd ? tops.length - 1 : tops.findLastIndex((t) => t <= line);
+  if (!atEnd) aimed = -1;
+  const at = aimed >= 0 ? aimed : atEnd ? tops.length - 1 : tops.findLastIndex((t) => t <= line);
   const length = tops.map((t, i) => Math.max(1, (tops[i + 1] ?? end) - t));
   const rows = $$(".rail .toc li");
   rows.forEach((li, i) => (li.style.flexGrow = Math.round(length[i])));
@@ -86,7 +88,7 @@ function spy() {
   $(".bar .where").textContent = at < 0 ? "In this write-up" : $(".rail .toc").children[at].textContent.trim();
   const cursor = $(".rail .cursor"), li = rows[at];
   cursor.hidden = !li;
-  if (li) cursor.style.top = li.offsetTop + 4 + (atEnd ? 1 : Math.min(1, Math.max(0, (line - tops[at]) / length[at]))) * (li.offsetHeight - 10) + "px";
+  if (li) cursor.style.top = li.offsetTop + 4 + (atEnd && aimed < 0 ? 1 : Math.min(1, Math.max(0, (line - tops[at]) / length[at]))) * (li.offsetHeight - 10) + "px";
 }
 let due = false;
 const soon = () => { if (!due) { due = true; requestAnimationFrame(() => { due = false; spy(); }); } };
@@ -112,6 +114,8 @@ document.addEventListener("click", (e) => {
   const hash = t.matches("a") && t.getAttribute("href")?.startsWith("#") && t.hash;
   if (!hash) return;
   if (t.matches(".self")) copy(t.href, t, "Link copied");
+  aimed = heads.findIndex((h) => "#" + h.id === decodeURIComponent(hash));
+  soon();
   if (sheet?.contains(t)) {
     // the browser would put focus back on the bar: send it to the section instead
     sheet.close();

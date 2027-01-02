@@ -12,11 +12,11 @@ export const strip = (inner: string, cls = "") => `<div class="roll"><div class=
 
 const plain = (html: string) => html.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
 
-function figure(cls: string[], inner: string, caption: string, named: string, zoom: string): string {
+function figure(cls: string[], inner: string, caption: string, named: string, zoom: string, style = ""): string {
   // The caption's text is already escaped HTML; the picture's own words need escaping.
   const name = plain(caption) ? plain(caption).replace(/"/g, "&quot;") : esc(named);
   return (
-    `<figure class="${["fig", ...cls].join(" ")}">${strip(inner)}` +
+    `<figure class="${["fig", ...cls].join(" ")}"${style && ` style="${style}"`}>${strip(inner)}` +
     `<figcaption><span>${caption}</span>${zoom.replace("$NAME", () => `aria-label="Enlarge: ${name}"`)}</figcaption></figure>`
   );
 }
@@ -43,7 +43,7 @@ const SMALL = 600;
  * file; src/client/page.js makes it a button that opens the viewer.
  */
 export function imageFigure(img: ImageInfo, o: FigureOptions): string {
-  const pan = !o.header && img.width / img.height > PANS;
+  const pan = !o.header && img.width >= SMALL && img.width / img.height > PANS;
   const cls = [o.wide || o.header ? "wide" : "", pan ? "pan" : "", !o.header && (pan || o.wide) ? "bleed" : "", img.width < SMALL ? "small" : ""].filter(Boolean);
   const full = o.full ? ` data-full="${esc(o.full.src)}" data-w="${o.full.width}" data-h="${o.full.height}"` : "";
   const tag = `<div class="plate"><img src="${esc(img.src)}" width="${img.width}" height="${img.height}" alt="${esc(o.alt)}" loading="lazy" decoding="async"${full}></div>`;
@@ -52,7 +52,13 @@ export function imageFigure(img: ImageInfo, o: FigureOptions): string {
 
 /** A drawn diagram: no plate, and nothing to link to, so Enlarge waits for the script. */
 export function diagramFigure(svg: string, kind: string, name: string, caption = ""): string {
-  return figure(["wide", "bare", "bleed", kind], svg, caption, name, `<button class="act" type="button" data-zoom hidden $NAME>Enlarge</button>`);
+  // Its own width goes on the figure as --w: CSS shrinks it a little to fit, and past that it scrolls.
+  const tag = /^<svg\b[^>]*>/.exec(svg)?.[0] ?? "";
+  const box = /\bviewBox="[\d.-]+[\s,]+[\d.-]+[\s,]+([\d.]+)[\s,]+([\d.]+)"/.exec(tag);
+  const size = (k: string, i: number) => Math.round(parseFloat(new RegExp(`\\s${k}="([\\d.]+)"`).exec(tag)?.[1] ?? box?.[i] ?? "0"));
+  const w = size("width", 1), h = size("height", 2);
+  const open = tag.replace(/\s(width|height|style)="[^"]*"/g, "").replace(/^<svg/, `<svg width="${w}" height="${h}"`);
+  return figure(["wide", "bare", "bleed", kind], open + svg.slice(tag.length), caption, name, `<button class="act" type="button" data-zoom hidden $NAME>Enlarge</button>`, `--w:${w}px`);
 }
 
 /** "Broken", what couldn't be drawn, and its source. */

@@ -131,7 +131,9 @@ export function renderMarkdown(body: string, deps: RenderDeps): Block[] {
             const meta = parseMeta(node.meta ?? null);
             if ("error" in drawn) {
               warn(`${where(node)}: this ${lang === "mermaid" ? "Mermaid" : "WaveDrom"} diagram couldn't be drawn, so the page shows an error box: ${drawn.error.trim().split("\n")[0]}`);
-              out = raw(brokenBox("diagram", drawn.error, node.value));
+              // Mermaid goes on to list every symbol it would have taken; the first line says where
+              const why = drawn.error.trim().split("\n")[0].replace(/:$/, ".");
+              out = raw(brokenBox("diagram", why, node.value));
             } else {
               const described = /^\s*accDescr\s*:\s*(.+)$/m.exec(node.value)?.[1] ?? /^\s*accTitle\s*:\s*(.+)$/m.exec(node.value)?.[1];
               const alt = meta.alt ?? (lang === "mermaid" ? described : undefined);
