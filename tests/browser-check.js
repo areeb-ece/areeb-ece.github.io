@@ -379,7 +379,7 @@ try {
     assert.ok(scrolling > 5, `some do overflow (${scrolling})`);
     await page.goto(base + "/projects/minecraft-adder/");
     await settle(page);
-    const s = page.locator(".strip.over").first();
+    const s = page.locator("figure.pan .strip.over").first();
     await s.focus();
     const left = () => s.evaluate((e) => parseFloat(e.nextElementSibling.firstElementChild.style.left));
     assert.equal(await left(), 0);
