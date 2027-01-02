@@ -56,6 +56,8 @@ addEventListener("scroll", (e) => { if (e.target.classList?.contains("strip")) m
 const heads = $(".rail") ? $$("article > h2.h") : [];
 // a section near the end can be too short to reach the line: a link to it counts all the same
 let sheet, aimed = -1, from = 0;
+// an address can hold anything: a stray % isn't one of our sections, and mustn't stop the script
+const named = (hash) => { try { return decodeURIComponent(hash.slice(1)); } catch { return ""; } };
 if (heads.length) {
   $(".rail .toc").append(Object.assign(el("span", { className: "cursor" }), { ariaHidden: "true" }));
   const link = $(".bar a"), list = $("nav.sheet");
@@ -71,7 +73,7 @@ if (heads.length) {
 }
 function aim(hash) {
   from = scrollY;
-  aimed = heads.findIndex((h) => "#" + h.id === decodeURIComponent(hash));
+  aimed = heads.findIndex((h) => h.id === named(hash));
   soon();
 }
 function spy() {
@@ -79,10 +81,11 @@ function spy() {
   const line = innerHeight * 0.3, tops = heads.map((h) => h.getBoundingClientRect().top);
   const end = ($(".out") ?? $("article")).getBoundingClientRect()[$(".out") ? "top" : "bottom"];
   const atEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 4;
-  // it counts until you scroll away from it; some browsers only get there a frame later
-  if (atEnd || Math.abs(tops[aimed]) < line) from = -1;
+  // some browsers only get there a frame after the click
+  const there = aimed >= 0 && (atEnd || Math.abs(tops[aimed]) < line);
+  if (there) from = -1;
   else if (scrollY !== from) aimed = -1;
-  const at = atEnd && aimed >= 0 ? aimed : atEnd ? tops.length - 1 : tops.findLastIndex((t) => t <= line);
+  const at = there ? aimed : atEnd ? tops.length - 1 : tops.findLastIndex((t) => t <= line);
   const length = tops.map((t, i) => Math.max(1, (tops[i + 1] ?? end) - t));
   const rows = $$(".rail .toc li");
   rows.forEach((li, i) => (li.style.flexGrow = Math.round(length[i])));
@@ -95,11 +98,12 @@ function spy() {
   $(".bar .where").textContent = at < 0 ? "In this write-up" : $(".rail .toc").children[at].textContent.trim();
   const cursor = $(".rail .cursor"), li = rows[at];
   cursor.hidden = !li;
-  if (li) cursor.style.top = li.offsetTop + 4 + (atEnd && aimed < 0 ? 1 : Math.min(1, Math.max(0, (line - tops[at]) / length[at]))) * (li.offsetHeight - 10) + "px";
+  if (li) cursor.style.top = li.offsetTop + 4 + (atEnd && !there ? 1 : Math.min(1, Math.max(0, (line - tops[at]) / length[at]))) * (li.offsetHeight - 10) + "px";
 }
 let due = false;
 const soon = () => { if (!due) { due = true; requestAnimationFrame(() => { due = false; spy(); }); } };
 addEventListener("scroll", soon, { passive: true });
+for (const by of ["wheel", "touchmove", "keydown"]) addEventListener(by, () => { if (aimed >= 0) { aimed = -1; soon(); } }, { passive: true });
 addEventListener("hashchange", () => aim(location.hash));
 aim(location.hash);
 new ResizeObserver(() => { measure(); spy(); }).observe($("main"));
@@ -135,7 +139,7 @@ document.addEventListener("click", (e) => {
   if (sheet?.contains(t)) {
     // the browser would put focus back on the bar: send it to the section instead
     sheet.close();
-    const h = document.getElementById(decodeURIComponent(hash.slice(1)));
+    const h = document.getElementById(named(hash));
     if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
   }
 });

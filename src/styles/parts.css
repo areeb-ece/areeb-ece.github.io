@@ -5,11 +5,12 @@ figure { max-width: 100%; }
 .fig .plate { display: block; position: relative; background: var(--plate); color: var(--on-plate); }
 .js .fig .plate, .js .fig.bare svg { cursor: zoom-in; }
 .fig img { display: block; width: 100%; height: auto; }
-.fig.small img { width: auto; }
-.fig.small .plate { width: fit-content; }
+/* its own width, from the page's code, so its place is kept before it loads */
+.fig.small img { width: revert-layer; max-width: 100%; }
+.fig.small .plate { width: fit-content; max-width: 100%; }
 .fig.bare svg { display: block; width: 100%; height: auto; min-width: calc(var(--w) * .8); max-width: var(--w); }
 .mermaid rect { rx: 0; ry: 0; }
-.mermaid svg * { filter: none; }
+.mermaid svg *, svg.mermaid * { filter: none; }
 figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1.5rem; font-size: var(--t-s); line-height: var(--lh-s); color: var(--ink-2); padding-top: var(--s2); }
 figcaption > span { flex: 1 1 14rem; max-width: var(--measure); }
 .act { appearance: none; flex: none; align-self: flex-start; border: 0; background: none; padding: 0; font: inherit; color: var(--ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .2em; cursor: pointer; min-height: 1.5rem; }
@@ -68,6 +69,7 @@ td.r, th.r { white-space: nowrap; }
 .code .l.hit { background: var(--mark); color: var(--on-mark); box-shadow: inset 4px 0 var(--ink); }
 .code.plain figcaption { position: absolute; z-index: 1; top: 0; right: 0; border: 0; background: var(--code); }
 .code.plain figcaption > span { display: none; }
+.code.plain .l { padding-right: 4.5rem; } /* a long line scrolls clear of Copy */
 .k { font-weight: 650; }
 .cm { color: var(--ink-2); font-style: italic; }
 .hit .cm { color: inherit; }
@@ -100,9 +102,9 @@ td.r, th.r { white-space: nowrap; }
 .tools + .tools { margin-top: var(--s5); }
 .tools > h2 { font-size: var(--t-m); line-height: var(--lh-m); }
 .rows { list-style: none; padding: 0; margin: var(--s3) 0 0; border-top: 1.5px solid var(--ink); }
-.rows > li { margin: 0; position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 1.25rem; padding: .35rem 0 .7rem; border-bottom: 1px solid var(--rule); }
+.rows > li { margin: 0; position: relative; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1.25rem; padding: .35rem 0 .7rem; border-bottom: 1px solid var(--rule); }
 .rows .nm { display: flex; align-items: center; min-height: 2.75rem; font-weight: 650; width: fit-content; }
-.rows .tx { grid-column: 1 / -1; margin-top: -.3rem; text-wrap: pretty; }
+.rows .tx { flex-basis: 100%; margin-top: -.3rem; text-wrap: pretty; }
 .rows .more { display: flex; gap: 1.25rem; }
 .rows .more a { display: inline-flex; align-items: center; min-height: 2.75rem; min-width: 1.5rem; }
 /* the linked ones share a net: one marked line with a joint at each */
@@ -134,8 +136,7 @@ dialog::backdrop { background: var(--scrim); }
 .viewer .cap { padding: .6rem max(1rem, env(safe-area-inset-left)) calc(.6rem + env(safe-area-inset-bottom, 0px)); background: var(--view); font-size: var(--t-s); line-height: var(--lh-s); position: relative; z-index: 1; }
 
 @media (max-width: 599.98px) {
-  /* no room for Copy beside the code: it gets its own line, as in a block with a name */
-  .code.plain figcaption { position: static; justify-content: flex-end; border-bottom: 1px solid var(--rule); }
+  .code.plain figcaption { padding-block: 0; }
   /* a very wide picture stays readable and scrolls; the rest fit the width */
   .fig.pan img { height: 12.5rem; width: auto; max-width: none; }
   .fig.pan .plate { width: max-content; }
@@ -147,7 +148,6 @@ dialog::backdrop { background: var(--scrim); }
   .note { grid-template-columns: 1fr; }
   .rows > li { column-gap: .5rem; }
   .rows .more { gap: .9rem; }
-  .rows .nm { white-space: nowrap; }
   .settle .lane { width: 38%; }
   th, td { padding-right: 1rem; }
   .eq { padding-left: 0; }
@@ -158,7 +158,7 @@ dialog::backdrop { background: var(--scrim); }
   .tools > * { grid-column: 2; }
   .tools > h2 + p { max-width: var(--measure); }
   .tools .rows { max-width: var(--wide); }
-  .rows > li { grid-template-columns: 13rem minmax(0, 1fr) 7.5rem; align-items: start; padding: .25rem 0; column-gap: 1.5rem; }
+  .rows > li { display: grid; grid-template-columns: 13rem minmax(0, 1fr) 7.5rem; align-items: start; padding: .25rem 0; column-gap: 1.5rem; }
   .rows .tx { grid-column: 2; grid-row: 1; margin: 0; padding: .5rem 0; }
   .rows .nm { grid-column: 1; }
   .rows .more { grid-column: 3; justify-content: flex-start; }

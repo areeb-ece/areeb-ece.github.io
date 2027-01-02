@@ -83,7 +83,7 @@ html:has(.bar) { scroll-padding-bottom: 5rem; }
 .bar { position: sticky; bottom: 0; z-index: 3; margin: var(--s5) -1rem calc(-1 * var(--s5)); background: var(--paper); border-top: 1px solid var(--rule); padding-bottom: env(safe-area-inset-bottom, 0); }
 .bar > * { appearance: none; width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: left; text-decoration: none; cursor: pointer; padding: .5rem 1rem .6rem; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .3rem 1rem; min-height: 3.25rem; }
 .bar .wire { grid-column: 1 / -1; display: flex; height: .75rem; }
-.bar .wire b { --x: 5px; flex: 1 1 0; display: block; min-width: 1rem; background: var(--ink); position: relative; clip-path: polygon(0 50%, var(--x) 0, calc(100% - var(--x)) 0, 100% 50%, calc(100% - var(--x)) 100%, var(--x) 100%); }
+.bar .wire b { --x: 5px; flex: 1 1 0; display: block; min-width: 16px; background: var(--ink); position: relative; clip-path: polygon(0 50%, var(--x) 0, calc(100% - var(--x)) 0, 100% 50%, calc(100% - var(--x)) 100%, var(--x) 100%); }
 .bar .wire b::after { content: ""; position: absolute; inset: 1.5px 2px; background: var(--paper); clip-path: polygon(0 50%, var(--x) 0, calc(100% - var(--x)) 0, 100% 50%, calc(100% - var(--x)) 100%, var(--x) 100%); }
 .bar .wire b.on::after { background: var(--mark); }
 .bar .where { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

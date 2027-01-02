@@ -562,6 +562,9 @@ H(z) = \frac{\sum_{k=0}^{M} b_k z^{-k}}{1 + \sum_{k=1}^{N} a_k z^{-k}}
 $$
 ```
 
+An inline formula can't break across lines. Write a long one as two, `$a + b$ $= c$`, or as a
+display formula, which scrolls.
+
 A mistake in a formula shows "Broken", the message and the formula in its place, and the
 build prints a warning. The rest of the page carries on.
 

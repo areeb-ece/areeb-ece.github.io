@@ -83,5 +83,5 @@ are right. The time an addition takes grows with the number of bits. In Minecraf
 gate takes game ticks to switch, so the ripple is slow enough to see. Faster adders
 (carry-lookahead) work out the carries in parallel, at the cost of many more gates.
 
-The largest sum, $65{,}535 + 65{,}535 = 131{,}070$, needs 17 bits, so the last carry-out,
+The largest sum, $65{,}535 + 65{,}535$ $= 131{,}070$, needs 17 bits, so the last carry-out,
 $C_{16}$, is the sum's 17th bit.

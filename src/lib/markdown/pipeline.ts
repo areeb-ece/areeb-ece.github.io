@@ -280,8 +280,7 @@ function dress(node: HRoot | Element, reserved: string[]) {
     }
     if (c.tagName === "section" && "dataFootnotes" in p) p.className = ["fns"];
     if (c.tagName === "a" && "dataFootnoteRef" in p) p.ariaLabel = `Footnote ${toText(c)}`;
-    // a settling table always fits its column
-    if (c.tagName === "table" && !cls(c).includes("settle")) return raw(strip(html([c])));
+    if (c.tagName === "table") return raw(strip(html([c])));
     return c;
   });
 }
