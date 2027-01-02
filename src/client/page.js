@@ -105,6 +105,14 @@ aim(location.hash);
 new ResizeObserver(() => { measure(); spy(); }).observe($("main"));
 document.fonts?.ready.then(() => { measure(); spy(); });
 
+// scroll-padding keeps most of what the keyboard reaches clear of the bar; Firefox leaves a
+// picture that's already half in view where it is
+addEventListener("focusin", ({ target: t }) => requestAnimationFrame(() => {
+  const bar = $(".bar")?.getBoundingClientRect(), r = t.getBoundingClientRect();
+  if (!bar?.height || !t.matches("main :focus-visible") || t.closest(".bar, dialog")) return;
+  if (r.top < bar.bottom && r.bottom > bar.top) scrollBy(0, Math.min(r.bottom - bar.top + 12, r.top - 12));
+}));
+
 /* ── Clicks ───────────────────────────────────────────────────── */
 for (const b of $$("button.act[hidden]")) b.hidden = false;
 for (const a of $$("a[data-zoom]")) {

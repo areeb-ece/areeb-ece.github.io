@@ -310,7 +310,7 @@ try {
   });
 
   // ── the figure viewer ─────────────────────────────────────────────────
-  checks.push(async () => {
+  const viewer = async () => {
     const ctx = await context({ reducedMotion: "reduce" });
     const page = await ctx.newPage();
     await page.goto(base + "/projects/alu/");
@@ -337,9 +337,12 @@ try {
     const big = await page.$("figure:has(img[data-full])");
     await (await big.$("button[data-zoom]")).click();
     await page.waitForFunction(() => { const i = document.querySelector("dialog.viewer img"); return /alu-expanded\./.test(i.src) && i.naturalWidth === 16000; }, null, { timeout: 30000 });
+    const began = Date.now();
     const whole = await scale();
     await page.click('[data-z="in"]');
     assert.ok((await scale()) > whole, "+ zooms in");
+    const drew = Date.now() - began;
+    assert.ok(drew < 15000, `the viewer answers a click ${drew} ms after the 16,000 px picture arrives`);
     await page.focus("dialog.viewer .stage");
     const before = await where();
     await page.keyboard.press("ArrowRight");
@@ -370,9 +373,9 @@ try {
       assert.deepEqual(await look("dialog.viewer .stage"), await look(`figure.${kind}:has(button[data-zoom])`), `${kind}: looking as it does on the page`);
       await page.keyboard.press("Escape");
     }
-    ok(`viewer: all ${figures.length} ALU pictures and the diagrams open whole, zoom by button, wheel and key, drag, and give the focus back`);
+    ok(`viewer: all ${figures.length} ALU pictures and the diagrams open whole, zoom by button, wheel and key, drag, and give the focus back (the 16,000 px one answers in ${drew} ms)`);
     await ctx.close();
-  });
+  };
 
   // ── anything too wide scrolls inside itself, with a track ─────────────
   checks.push(async () => {
@@ -577,7 +580,8 @@ try {
         const n = await page.$$eval("main a[href], main button, main [tabindex='0']", (es) => es.length);
         for (let i = 0; i < n + 8; i++) {
           await page.keyboard.press("Tab");
-          const hidden = await page.evaluate(() => {
+          const hidden = await page.evaluate(async () => {
+            for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
             const el = document.activeElement, bar = document.querySelector(".bar");
             if (!el.closest("main") || el.closest(".bar")) return null;
             const r = el.getBoundingClientRect(), b = bar.getBoundingClientRect();
@@ -693,10 +697,12 @@ try {
   });
 
   // The checks share nothing but the browser, so they run side by side, and one that fails
-  // doesn't hide the others. The one that times the page goes first, alone.
+  // doesn't hide the others. Two go first, alone: one times the page, and the other has the
+  // browser draw a picture of 109 million pixels, which would hold the rest up.
   const failed = [];
   const run = (check) => check().catch((e) => { failed.push(e); console.error(`FAILED [${BROWSER}]`, e); });
   await run(timed);
+  await run(viewer);
   await Promise.all(Array.from({ length: 4 }, async () => { while (checks.length) await run(checks.shift()); }));
   assert.equal(failed.length, 0, `${failed.length} checks failed (above)`);
 
