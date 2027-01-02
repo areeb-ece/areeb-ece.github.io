@@ -12,23 +12,31 @@ const KEBAB = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 export function pageTemplate(title: string, today = new Date().toISOString().slice(0, 10)): string {
   return `---
-# The page heading, and its name in the sidebar and on cards.
+# The page heading, and its name wherever the site links to it.
 title: ${JSON.stringify(title)}
-# A one-line summary for cards and link previews:
+# One line under that link, and in link previews:
 # description: What this is, in one line.
 # Lower numbers come first among the pages next to it:
 # order: 10
-# A banner: put banner.jpg / .png / .webp / .avif in this folder, or point to an image here:
+# A header image: put banner.jpg / .png / .webp / .avif in this folder, or point to one:
 # banner: ./banner.png
-# bannerAlt: What the banner shows
+# bannerAlt: What the picture shows
+# bannerCaption: A line under it
 # bannerCredit: "Photo title" by Someone, CC BY 4.0, via [Wikimedia Commons](https://commons.wikimedia.org/)
 # date: ${today}
-# How the pages inside this one are listed at the bottom: cards, list or none
+# A project: built (the default), building or planned decides where Projects lists it:
+# status: building
+# marked: true     # the one to look at: its title is highlighted in Projects
+# next: /projects/alu/   # the page to read after this one
+# A tool:
+# live: https://areeb-ece.github.io/my-tool/
+# code: https://github.com/areeb-ece/my-tool
+# group: browser   # a group from site.config.yaml
+# How the pages inside this one are listed: cards, list, none, log or groups
 # children: cards
-# hidden: true     # built, but left out of the sidebar and lists
+# hidden: true     # built, but left out of the header and lists
 # draft: true      # only shown while running the site locally
-# animate: false   # show the page straight away, without the typing effect
-# font: mononoki   # any name under fonts.registry in site.config.yaml
+# font: atkinson-mono   # any name under fonts.registry in site.config.yaml
 ---
 
 Write the page here in Markdown. CONTENT_GUIDE.md shows everything you can use.
@@ -67,7 +75,7 @@ if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
   const [path, ...titleWords] = process.argv.slice(2);
   try {
     const file = createPage(process.cwd(), path ?? "", titleWords.join(" "));
-    console.log(`Created ${file.slice(process.cwd().length + 1)}\nIt will show up in the sidebar the next time the site builds (or right away with npm run dev).`);
+    console.log(`Created ${file.slice(process.cwd().length + 1)}\nIt will be listed the next time the site builds (or right away with npm run dev).`);
   } catch (e) {
     console.error(`Couldn't create the page: ${(e as Error).message}`);
     process.exitCode = 1;

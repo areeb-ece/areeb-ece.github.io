@@ -1,12 +1,15 @@
 ---
 import Base from "../layouts/Base.astro";
-import Blocks from "../components/Blocks.astro";
-import ChildList from "../components/ChildList.astro";
-import KatexStyles from "../components/KatexStyles.astro";
+import Contents from "../components/Contents.astro";
+import Log from "../components/Log.astro";
+import Out from "../components/Out.astro";
+import ToolList from "../components/ToolList.astro";
+import { esc } from "../lib/html.ts";
+import { linkLine, outLink } from "../lib/links.ts";
+import { cut, projectLog } from "../lib/log.ts";
 import { loadSite } from "../lib/site.ts";
-import { bannerHtml } from "../lib/card.ts";
-import { inlineLinks } from "../lib/html.ts";
-import { ancestors, type Page } from "../lib/tree.ts";
+import { toolButtons } from "../lib/tool-links.ts";
+import { listed, nextPage, type Page } from "../lib/tree.ts";
 
 export async function getStaticPaths() {
   const site = await loadSite();
@@ -15,34 +18,68 @@ export async function getStaticPaths() {
 
 const site = await loadSite();
 const page = site.tree.bySlug.get(Astro.props.slug) as Page;
-const r = site.rendered.get(page.slug)!;
-const crumbs = [...ancestors(page), page];
-const img = site.banner(page);
-const hasMermaid = r.blocks.some((b) => b.html.includes('class="diagram mermaid"'));
-const date = page.fm.date ? new Date(page.fm.date + "T12:00:00Z") : null;
+const { fm } = page;
+const blocks = site.rendered.get(page.slug)!;
+const kids = listed(page.children);
+
+// Which kind of page: a log or a list of other pages, a tool (a page in such a list), or writing.
+const isLog = fm.children === "log", isList = fm.children === "groups";
+const isTool = page.parent?.fm.children === "groups";
+const heads = blocks.flatMap((b) => (b.heading?.depth === 2 ? [b.heading] : []));
+const hasContents = !isLog && !isList && fm.contents && heads.length >= 3;
+const next = nextPage(site.tree, page);
+
+// The opening paragraphs come first, then the buttons and the header image, then the rest.
+const opens = blocks.findIndex((b) => b.tag !== "p" || b.html.startsWith('<p class="acts"'));
+const cutAt = opens < 0 ? blocks.length : opens;
+const opening = blocks.slice(0, cutAt).map((b) => b.html), rest = blocks.slice(cutAt).map((b) => b.html);
+if (!isTool && opening.length) opening[0] = opening[0].replace(/^<p>/, '<p class="lead">');
+const hasButtons = blocks.some((b) => b.html.startsWith('<p class="acts"'));
+const buttons = !hasButtons && (fm.live || fm.code) && (isTool || fm.live || !hasContents) ? toolButtons({ live: fm.live, name: fm.title, repo: fm.code }) : "";
+
+// A tool in a linked group names the others, after its features (the last list on the page).
+const group = fm.group ? site.config.groups[fm.group] : undefined;
+const others = isTool && group?.linked ? listed(page.parent!.children).filter((p) => p !== page && p.fm.group === fm.group) : [];
+if (others.length) {
+  const links = others.map((p) => (p.fm.live ? outLink(p.fm.title, p.fm.live) : `<a href="${p.url}">${esc(p.fm.title)}</a>`));
+  const names = links.length > 1 ? `${links.slice(0, -1).join(", ")} and ${links.at(-1)}` : links[0];
+  const sentence = site.inline(group!.pageText ?? "==Linked with== {others}.").replace("{others}", () => names);
+  const last = blocks.slice(cutAt).map((b) => b.tag).lastIndexOf("ul");
+  rest.splice(last + 1, 0, `<p>${sentence}</p>`);
+}
+
+const { before, segments } = isLog ? cut(blocks) : { before: [], segments: [] };
+const lead = (isLog ? before : blocks).map((b) => b.html.replace(/^<p>/, '<p class="lead">')).join("") || (fm.description ? `<p class="lead">${esc(fm.description)}</p>` : "");
+const date = fm.date ? new Date(fm.date + "T12:00:00Z") : null;
 ---
-<Base title={page.fm.title} description={page.fm.description} page={page} font={page.fm.font} typing={page.fm.animate ? "page" : "none"}>
-  {r.hasMath && <KatexStyles slot="head" />}
-  {hasMermaid && <link slot="head" rel="stylesheet" href="/diagrams.css" />}
-  <article class="page sheet">
-    <div class="banner-strip b" data-kind="media" data-src={img ? `![${page.fm.bannerAlt ?? ""}](${page.fm.banner ?? "./" + page.banner!.split("/").pop()})` : ""} set:html={bannerHtml(page, img, page.fm.bannerAlt ?? "", "banner") + (img && page.fm.bannerCredit ? `<p class="banner-credit">${inlineLinks(page.fm.bannerCredit)}</p>` : "")} />
-    <header class="ph">
-      <nav class="crumbs lbl" aria-label="Breadcrumb">
-        <ol>
-          {crumbs.map((c, i) => (
-            <li>{i < crumbs.length - 1 ? <a href={c.url}>{c.fm.title}</a> : <span aria-current="page">{c.fm.title}</span>}</li>
-          ))}
-        </ol>
-      </nav>
-      <h1 class="b" data-kind="text" data-src={`# ${page.fm.title}`}>{page.fm.title}</h1>
-      {date && (
-        <p class="ph-date lbl b" data-kind="text" data-src={`date: ${page.fm.date}`}>
-          <time datetime={page.fm.date}>{date.toLocaleDateString("en-CA", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" })}</time>
-        </p>
-      )}
-      {page.fm.draft && <p class="note sd-callout sd-warn">Draft: this page is only visible while running the site locally.</p>}
-    </header>
-    <Blocks blocks={r.blocks} />
-    <ChildList page={page} />
-  </article>
+<Base title={fm.title} description={fm.description} page={page} font={fm.font}>
+  {isLog && (
+    <div class="page">
+      <div class="intro"><h1>{fm.title}</h1><Fragment set:html={lead} /></div>
+      <Log segments={projectLog(page, segments)} />
+      <div class="flow"><Out /></div>
+    </div>
+  )}
+  {isList && (
+    <div class="page">
+      <div class="intro"><h1>{fm.title}</h1><Fragment set:html={lead} /></div>
+      <ToolList page={page} />
+      <div class="flow"><Out /></div>
+    </div>
+  )}
+  {!isLog && !isList && (
+    <div class:list={["page", hasContents && "write"]}>
+      {hasContents && <Contents part="rail" heads={heads} next={next} code={fm.code} />}
+      <article class="flow">
+        <h1>{fm.title}</h1>
+        {date && <p class="date"><time datetime={fm.date}>{date.toLocaleDateString("en-CA", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" })}</time></p>}
+        {fm.draft && <div class="note" role="note"><b>Draft</b><div><p>Only you can see this page, while the site runs on your computer.</p></div></div>}
+        <Fragment set:html={[...opening, buttons, site.header(page), ...rest].join("\n")} />
+        {fm.children === "cards" && <Fragment set:html={kids.map((p) => linkLine(p)).join("\n")} />}
+        {fm.children === "list" && kids.length > 0 && <ul>{kids.map((p) => <li><a href={p.url}>{p.fm.title}</a></li>)}</ul>}
+        <Out next={next} up={isTool ? page.parent : null} closing={!isTool} />
+      </article>
+      {hasContents && <Contents part="bar" heads={heads} next={next} code={fm.code} />}
+    </div>
+  )}
 </Base>

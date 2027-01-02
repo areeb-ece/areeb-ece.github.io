@@ -10,25 +10,23 @@ if a feature can only be changed by editing code, it isn't finished. Update
 
 - **Astro 7** with static output and `trailingSlash: "always"`. No UI framework, no
   Tailwind: hand-written CSS in `src/styles/` and vanilla ES-module client scripts in
-  `src/client/`. Component CSS uses only the master tokens (`--fs-*`, `--sp-*`, `--dur-*`,
-  colours): no raw sizes, colours or durations.
-- **Type:** Libre Franklin (variable, self-hosted) for text; mononoki for code, the typed
-  Markdown, the wordmark and table figures. Both come from `fonts` in `site.config.yaml`.
-- **Design direction:** each page is a component datasheet laid on the night sky: a sheet
-  with a title block closed by a heavy bar, section heads hanging in a gutter on wide
-  sheets, datasheet tables, one bevelled corner (pin 1, `corner-shape` where supported)
-  and drawn timing diagrams for missing banners. `PRODUCT.md` holds the product context.
+  `src/client/`.
+- **Type:** Atkinson Hyperlegible Next for text, Atkinson Hyperlegible Mono for code, Fira
+  Math for maths. Self-hosted; they come from `fonts` in `site.config.yaml`.
 - **Markdown:** our own unified pipeline (`src/lib/markdown/pipeline.ts`), not Astro's
   Markdown processor (Astro 7 defaults to Sätteri). It uses remark-parse, remark-gfm,
-  remark-math, remark-directive, remark-rehype with custom handlers, rehype-katex and
+  remark-math, remark-directive, remark-rehype with custom handlers, rehype-katex (in `math.ts`) and
   rehype-stringify.
-- **Code:** Shiki with a custom theme whose colours are CSS variables
-  (`src/lib/markdown/shiki.ts` ↔ `src/styles/code.css`).
+- **Maths:** KaTeX parses it at build time and the browser draws it as MathML
+  (`src/lib/markdown/math.ts`). No KaTeX stylesheet or fonts.
+- **Code:** Shiki finds the keywords and comments; they become classes (bold, italic), not
+  colours (`src/lib/markdown/shiki.ts`).
 - **Diagrams:**
   - Mermaid is rendered at **build time** in headless Chromium via Playwright
     (`src/lib/markdown/mermaid.ts`), cached in `node_modules/.cache/site-diagrams/` by a
-    hash of source + Mermaid version + theme. Its literal night colours are then rewritten
-    as CSS variables (`colorsToVars` in `src/lib/design.ts`) so diagrams follow the theme.
+    hash of source + Mermaid version + theme. Its literal light-scheme colours are then
+    rewritten as CSS variables (`colorsToVars` in `src/lib/design.ts`), so one drawing
+    serves both schemes.
   - WaveDrom renders in Node (`src/lib/markdown/wavedrom.ts`).
 - **TypeScript** for build code. It runs under Node's type stripping in tests and
   scripts, so use **erasable syntax only** (no enums, namespaces or parameter
@@ -52,30 +50,57 @@ matches the Chromium preinstalled in Claude Code cloud containers
 (`/opt/pw-browsers/chromium-1194`). Don't bump it casually: newer versions want a browser
 download.
 
+## Design rules
+
+The idea: a page is a column of plain text with a **bus** beside it, the long hexagon a
+waveform viewer draws for a signal that holds a value, turned upright. The approved spec
+and mockup are in `areeb-ece/design-overhaul`, `design-briefs/proposals/portfolio/`.
+
+- **One colour, a highlighter** (`--mark`). It always means "look here": the words that
+  matter, the section you're in, the part of a wide picture in view. Never use it for
+  links, buttons, hover or decoration. At most one marked phrase per section.
+- **The bus says something:** outlined = done (or just a section), hatched = being worked
+  on, a single line = planned, filled = look here, or you are here. 14 px wide, drawn in
+  CSS. On the log pages it is hidden from screen readers, and Built, Building and Lined up
+  are real headings. In a write-up it is the contents list.
+- **Nothing waits.** Everything is there at first paint. The only motion is the switch's
+  square (120 ms) and the contents sheet (200 ms), and neither moves with reduced motion.
+- **Two schemes,** white and graphite. Nothing saved: follow the system.
+- **Type:** four sizes (`--t-s` to `--t-xl`), weights 400 and 650.
+- **Space:** `--s4` is one line of text. Every figure, table, equation, code block and note
+  has one line above and below, so any run of blocks keeps an even beat.
+- **Width:** text 656 px. Figures marked `{wide}`, header images and diagrams break out to
+  960 px, to the right only: the left edge never moves. Margin 208 px from 1120 px up.
+- **No cards, boxes, shadows, icons or decoration.** A link list is a linked title, then its
+  line. Links that leave the site end in a small drawn arrow.
+- **Square corners** (`--r` is 2 px), and no borders around pictures.
+- Anything that can be too wide scrolls inside itself with a track under it that shows
+  which part is in view. The page never scrolls sideways.
+- Component CSS uses only the tokens in `src/styles/tokens.css`: no raw colours, type
+  sizes or durations. Breakpoints are 600 px and 1120 px.
+- Targets are 44 px tall; focus is a 2 px ink outline, always visible from the keyboard.
+
 ## Folder map
 
 ```
-site.config.yaml        home title/intro (Markdown), links, wordmark, fonts registry, reservedSlugs
-content/                pages: <path>/index.md = /<path>/; home.md = extra home content; images live beside pages
-public/                 fonts (Libre Franklin + mononoki, with OFL texts), contact icons, favicon, js/boot.js (pre-paint, not bundled)
-public/design/          SHARED WITH ALL EIGHT SITES, served at /design/, not bundled:
-                          tokens.css (the themes, then the shared scales: type, space, controls, motion,
-                          layers and mixed colours), theme.js (pre-paint: applies saved settings),
-                          ui.js + ui.css (gear, settings panel, night sky, and the sd- components:
-                          buttons, fields, tables, cards, nav, tabs, notes, dialog, toast),
-                          components.html + reference.css (the components' reference sheet),
-                          fonts.css (Libre Franklin @font-face for the tools, from public/fonts/)
+site.config.yaml        home title/intro (Markdown), wordmark, contact, closing line, tool groups, fonts, reservedSlugs
+content/                pages: <path>/index.md = /<path>/; home.md = the log on the home page; images live beside pages
+public/                 fonts (with OFL texts), favicon, js/scheme.js (pre-paint light/dark, not bundled)
+public/design/          NOT THIS SITE'S DESIGN. Served at /design/ for the tools that haven't moved to their own yet
 src/lib/config.ts       site.config.yaml schema (astro/zod) → readable errors
 src/lib/frontmatter.ts  frontmatter schema; errors name the file and field
 src/lib/tree.ts         content/ → page tree: order, hidden, draft, banners, slug rules, reserved slugs
 src/lib/site.ts         Astro-only loader (import.meta.glob): renders every page once per build
-src/lib/card.ts         card + banner HTML (and the seeded timing-diagram fallback banner)
-src/lib/markdown/       pipeline, shiki, mermaid, wavedrom, relaxed-json
+src/lib/links.ts        link lines, the arrow, the contact sentences
+src/lib/log.ts          the log pages: home.md's parts, and Projects from `status` and the roadmap's headings
+src/lib/figure.ts       figures, strips and their tracks, header images
+src/lib/palette.ts      reads src/styles/tokens.css (tests, Mermaid)
+src/lib/markdown/       pipeline, marks (==…== and {…} settings), settle, math, shiki, mermaid, wavedrom, relaxed-json
 src/pages/              index, [...slug], 404, fonts.css.ts, diagrams.css.ts
-src/components/         Sidebar/TreeNodes (ARIA tree), Blocks, ChildList, ContactPanel, Sky, KatexStyles
-src/client/             typing.js + timing.js (ALL timing constants), sidebar.js, copy.js, store.js
-src/styles/             base, layout, page, prose, code, typing (colours come from public/design/tokens.css)
-src/lib/design.ts       reads the master palette: themes (for tests), night colours + colorsToVars (Mermaid)
+src/components/         Log, ToolList, Contents (the bus, the bar, the sheet), Out (the last lines)
+src/client/             page.js: switch, contents, strips, copy, viewer
+src/styles/             tokens, text, layout, parts, print
+src/lib/design.ts       reads public/design/tokens.css (its tests) and colorsToVars (Mermaid)
 tests/                  *.test.ts (node --test), fixtures/, serve.js, browser-check.js (also checks
                           /design/components.html in every theme: contrast, focus rings, Tab order)
 scripts/new-page.ts     the `new` command
@@ -83,67 +108,40 @@ scripts/new-page.ts     the `new` command
 
 ## How the pieces fit
 
-- Every top-level Markdown block becomes `<div class="b" data-src="…raw markdown…">`. The
-  source is sliced from the file using mdast position offsets, and blocks are grouped
-  *before* KaTeX runs (KaTeX drops positions). `typing.js` reads `data-src`.
-- `public/design/theme.js` runs first and applies the visitor's settings from
-  `localStorage["design.settings"]` (shared by all eight sites, same origin): `data-theme`,
-  `data-scheme` (dark/light, from the theme's color-scheme), `data-motion="off"`, and
-  inline `--accent`/`--r*` overrides. It exposes `window.SiteDesign`; `ui.js` adds
-  `set`, `reset`, `onChange`, `themes`, `open`. The theme list is read from the labelled
-  `[data-theme]` blocks of tokens.css at runtime, so a new block is a new theme.
-- `public/js/boot.js` adds `html.typing` (blocks visually hidden, still in the
-  accessibility tree) only when JS runs, `data-typing` isn't `none`, reduced motion is
-  off, the visitor hasn't turned typing or motion off in settings, and (for home)
-  `sessionStorage` says the title hasn't played this visit.
-- A content page's typing budget is ≤ 3 s whatever its length. The schedule is scaled
-  down to fit (`contentSchedule`), and the unit tests check that.
+- `renderMarkdown` returns the page's top-level blocks. `[...slug].astro` puts the buttons
+  and header image after the opening paragraphs and the linked-set sentence after the
+  features, so neither has to be written in the page.
+- `public/js/scheme.js` runs before the first paint. It reads
+  `localStorage["design.settings"]`, shared by every site at this address, and the switch
+  writes **only its `theme` field**, as `"light"` or `"dark"`. Sites that haven't moved
+  still read the other fields. An old theme counts as light or dark by its `color-scheme`.
+- Without JavaScript every page reads in full. What goes: the switch, the cursor line, the
+  viewer (Enlarge is a link to the picture) and copying. The contents bar is then a link to
+  a list at the end of the page.
 - Build errors are `ContentError("file:line", message)` written for Areeb, saying how to
-  fix the problem. Keep new errors in that style.
+  fix the problem. Keep new errors in that style. Broken maths and diagrams show a box on
+  the page and print a warning instead.
 
 ## Hard rules
 
-- **One master palette for all eight sites.** `public/design/tokens.css` (served at
-  `/design/tokens.css`) holds every shared colour, radius and shadow, one block per theme
-  (night first, the default). `tests/themes.test.ts` checks every theme for missing
-  tokens and AA contrast.
-  - The portfolio links it first (`src/layouts/Base.astro`).
-  - `areeb-ece/prereqflow` and `areeb-ece/otucalendar` link it (and `ui.css`, `theme.js`,
-    `ui.js`) after their own `css/style.css`, whose night/paper values and light/dark
-    button (`js/theme.js`, `#btnTheme`) are only an offline fallback.
-  - `areeb-ece/satisfactorytools` (made on 2026-10-19, on request) links them the same way.
-  - `areeb-ece/PrayerCalendar` (made on 2026-11-04, on request) links them the same way.
-  - `areeb-ece/LaplaceAnalyser` (made on 2026-11-10, on request) links them the same way.
-  - `areeb-ece/CubeTrace` (made on 2026-11-19, on request) links them the same way.
-  - `areeb-ece/HomeNote` (made on 2026-12-31, on request) links them the same way.
-  - Mermaid's theme is read from it at build time (`src/lib/design.ts`); star colours are
-    CSS (`--star*`, falling back to `--ink`/`--c2`/`--c0`).
-  - Anything in `public/design/` must work in all eight sites: no `style="…"` attributes
-    in markup (OTU Calendar's CSP has no `style-src-attr`; set styles through
-    `el.style.setProperty`), `sd-` class prefixes, no dependencies, no new names that a
-    site already defines (`--f`, `--sd`, `--cc`, `--c`, `--mix`…). Only add: never rename
-    or remove a token, class, id, attribute or `SiteDesign` method the tools use. Their
-    browser checks can load it with `DESIGN_DIR=../areeb-ece.github.io/public/design`.
-  - New shared tokens go in the "Shared scales" part at the end of `tokens.css`, not in
-    the theme blocks (the parsers in `src/lib/design.ts`, `tests/themes.test.ts` and the
-    browser check read the theme selectors exactly). Mixed colours there are checked for
-    contrast in every theme by `tests/themes.test.ts` (`derived()`).
-  - Change colours there, never in component CSS. When you change it, also update the
-    fallback copies in the seven sibling repos so offline use matches.
-- **Sibling repos: only with Areeb's say-so.** Don't edit, branch or open PRs on
-  `areeb-ece/prereqflow` or `areeb-ece/otucalendar` unless he asks (he did, on
-  2026-10-12, for the shared palette and then for the shared themes, settings and sky).
-  The master files are now the source for the design: themes and scales in `tokens.css`,
-  shared components (`sd-*`) in `ui.css`. The tools' own components predate them and
-  move over only when Areeb asks (each `sd-` class is opt-in).
-- **Their paths are reserved.** `/prereqflow/`, `/otucalendar/`, `/satisfactorytools/`,
-  `/PrayerCalendar/`, `/LaplaceAnalyser/`, `/CubeTrace/` and `/HomeNote/` are served by those repos' Pages sites. `reservedSlugs` in
+- **Section ids never change.** People link to them. `tests/fixtures/live-ids.json` holds
+  the ids the live site had before the redesign, and the tests check that each still exists.
+- **Keep serving `public/design/` and `public/fonts/LibreFranklin*`** until no tool loads
+  them: any tool that hasn't moved breaks without them. This site loads nothing from there.
+  Until then only add: never rename or remove a token, class, id, attribute or
+  `SiteDesign` method, and keep its tests. mononoki and `public/icons/` go at the same time.
+- **Sibling repos: only with Areeb's say-so.** Don't edit, branch or open PRs on the tools'
+  repos unless he asks.
+- **Their paths are reserved.** `/prereqflow/`, `/otucalendar/`, `/GPATools/`,
+  `/satisfactorytools/`, `/PrayerCalendar/`, `/LaplaceAnalyser/`, `/CubeTrace/` and
+  `/HomeNote/` are served by those repos' Pages sites. `reservedSlugs` in
   `site.config.yaml` blocks them (lowercase, as folder names are); keep it that way.
 - **CSP stays strict.** The CSP is hand-written in `src/layouts/Base.astro`, production
   only.
   - No inline `<script>` or `<style>`: `build.inlineStylesheets: "never"` and Vite
-    `assetsInlineLimit: 0`.
-  - The only loosening is `style-src-attr 'unsafe-inline'`, needed by KaTeX and Shiki.
+    `assetsInlineLimit: 0`. No `blob:` or `data:` images either.
+  - The only loosening is `style-src-attr 'unsafe-inline'`, for KaTeX's MathML, the
+    diagrams and the settling table.
   - CSS that would otherwise be inline goes in a file or an endpoint (`fonts.css`,
     `diagrams.css`).
   - The browser check fails on any CSP violation.
@@ -151,24 +149,16 @@ scripts/new-page.ts     the `new` command
   self-hosted.
 - **Don't add dependencies without asking Areeb.** Unified utilities (walkers, slugger,
   meta parsing) are hand-written on purpose.
-- **No personal contact details** beyond the links Areeb gave in `site.config.yaml`
+- **No personal contact details** beyond the ones Areeb gave in `site.config.yaml`
   (email, LinkedIn, GitHub).
 - **Don't invent project facts.** Tool pages use only what their READMEs say. Example
-  content is labelled as such.
-- **Desktop-first:** no horizontal scroll. The sidebar starts as a rail below 1024 px
-  (unless the visitor opened it before) and below 760 px becomes a top bar whose menu
-  opens the tree as a drawer (page behind made inert, Escape closes). Themes come from
-  the gear menu; night is the default.
-- **Contrast budget.** The default star brightness (`LAYERS` in `public/design/ui.js`)
-  and the haze are capped so the night theme's `--ink-3` keeps 4.5:1 over the brightest
-  possible sky. The browser check measures this. Re-run it after touching
-  either.
-- **Performance budget:** client JS ≤ 15 KB gzipped (checked), and no long tasks while
-  typing.
+  content is labelled as such. Nobody has written why GPA Tools was made, so its page
+  doesn't say.
+- **Performance budget:** client JS ≤ 15 KB gzipped in all, this site's own ≤ 6 KB (both checked).
 
 ## Display rules
 
-These hold for the portfolio, for anything in `public/design/`, and for the seven tools
+These hold for the portfolio, for anything in `public/design/`, and for the eight tools
 (each repeats them in its own CLAUDE.md). No inferable bloat in the UI or in exports
 (image, SVG, PDF, print, text). Displayed text is bloat if any of these apply:
 

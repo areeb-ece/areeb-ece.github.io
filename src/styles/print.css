@@ -1,0 +1,35 @@
+/* On paper: black on white whatever the screen's scheme, the full width, no controls. */
+@media print {
+  :root, :root:not([data-theme]), [data-theme="dark"], [data-theme="light"] {
+    --paper: #fff; --ink: #000; --ink-2: #333; --rule: #bbb; --edge: #666; --hatch: #666;
+    --mark: #FFEC3D; --on-mark: #000; --code: #f3f4f5;
+    --t-m: 10.5pt; --lh-m: 15pt; --t-s: 9pt; --lh-s: 12pt; --t-l: 13pt; --lh-l: 17pt; --t-xl: 20pt; --lh-xl: 24pt;
+    color-scheme: light;
+  }
+  .top nav, .switch, .rail, .bar, .sheet, .act, .self, .skip, .track, dialog { display: none !important; }
+  .write { display: block !important; }
+  .page, .top { padding: 0 !important; max-width: none !important; display: block; }
+  .top { min-height: 0; padding-bottom: 12pt !important; }
+  .top a { min-height: 0; }
+  .page > :not(.bar, dialog) { max-width: none !important; }
+  .page > .flow, .page > .intro { margin-left: 0 !important; }
+  .flow > *, .log .body > * { max-width: none !important; }
+
+  .btn { background: none !important; color: #000 !important; }
+  .strip { overflow: visible; }
+  .fig .plate { background: none; width: auto !important; }
+  .fig img { width: auto !important; max-width: 100% !important; height: auto !important; max-height: 130mm; }
+  .fig.bare svg { max-width: 100% !important; max-height: 130mm; }
+  .fig.bleed { margin-inline: 0 !important; }
+  .fig.bleed figcaption { margin-inline: 0 !important; }
+  .code pre { white-space: pre-wrap; }
+  .code pre code { width: auto; }
+
+  mark, .lane b, .lane b::after, .seg, .seg::after, .code .hit, .tasks .box, .net li::before, .net li::after { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  /* the band may come out grey, so the words are underlined too */
+  mark { text-decoration: underline; text-decoration-thickness: 1pt; }
+  h1, h2, h3, h4 { break-after: avoid; }
+  figure, table, .eq, .note { break-inside: avoid; }
+  p { orphans: 3; widows: 3; }
+  .flow a[href^="http"]::after { content: " (" attr(href) ")"; font-size: 9pt; overflow-wrap: anywhere; }
+}

@@ -2,7 +2,6 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { buildTree, type TreeInput } from "../src/lib/tree.ts";
 import { renderMarkdown } from "../src/lib/markdown/pipeline.ts";
-import { cardHtml } from "../src/lib/card.ts";
 
 export const FIXTURES = join(import.meta.dirname, "fixtures");
 
@@ -39,7 +38,6 @@ export function renderAll(t: ReturnType<typeof buildTree>) {
       url: p.url,
       findPage: (s) => t.bySlug.get(s),
       image: () => ({ src: "/x.png", width: 1, height: 1 }),
-      card: (q) => cardHtml(q, null),
     });
   }
 }

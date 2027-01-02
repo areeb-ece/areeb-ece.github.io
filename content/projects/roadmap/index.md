@@ -2,6 +2,8 @@
 title: In progress and planned
 description: What I'm building now and what's next, from redstone CPUs and SystemVerilog to audio DSP and power electronics.
 order: 90
+roadmap: true
+banner: false
 bannerAlt: A dark circuit board with gold traces running between unmarked chips
 ---
 

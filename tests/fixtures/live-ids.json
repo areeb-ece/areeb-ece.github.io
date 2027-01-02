@@ -1,0 +1,73 @@
+{
+  "/": [
+    "selected-work"
+  ],
+  "/_kitchen-sink/": [
+    "text",
+    "a-third-level-heading",
+    "a-fourth-level-heading",
+    "lists",
+    "table",
+    "images",
+    "math",
+    "code",
+    "diagrams",
+    "callouts",
+    "cards",
+    "tool-links",
+    "footnote-label"
+  ],
+  "/projects/": [],
+  "/projects/alu/": [
+    "operations",
+    "gates-from-nand",
+    "adding-and-subtracting",
+    "picking-the-result-the-multiplexer",
+    "the-critical-path",
+    "follow-up-verilog-and-vhdl",
+    "the-whole-alu-expanded"
+  ],
+  "/projects/minecraft-adder/": [
+    "adding-in-binary",
+    "the-full-adder",
+    "sixteen-in-a-row"
+  ],
+  "/projects/roadmap/": [
+    "redstone-cpu",
+    "clocked-redstone-adder-and-alu-in-progress",
+    "machine-learning-on-a-minecraft-cpu",
+    "digital-design-and-verification",
+    "16-bit-addersubtractor-and-8-bit-alu-in-systemverilog",
+    "uart-transmitter-and-receiver",
+    "fifo-with-assertions-and-a-formal-check",
+    "rv32i-risc-v-cpu",
+    "a-small-uvm-testbench",
+    "fpga-and-silicon",
+    "fpga-board-progression-led-uart-vga-soft-cpu",
+    "a-tiny-tapeout-design",
+    "audio",
+    "modular-audio-effects-board",
+    "fir-filter-in-fixed-point-verilog",
+    "effects-modules-in-rtl-biquad-eq-compressor-and-clipper",
+    "i2s-transmitter-and-receiver",
+    "power-electronics-and-the-grid",
+    "48-v-to-12-v-synchronous-buck-converter",
+    "esp32-home-energy-monitor",
+    "inverse-time-overcurrent-protection-relay-in-verilog",
+    "power-flow-and-n-1-contingency-analysis-on-the-ieee-14-bus-system",
+    "day-ahead-ontario-demand-forecaster",
+    "embedded",
+    "esp32-or-arduino-sensor-project-with-an-imu-or-camera",
+    "my-own-c-drivers-on-a-pi-pico-or-stm32"
+  ],
+  "/tools/": [],
+  "/tools/cubetrace-notes/": [],
+  "/tools/cx68/": [],
+  "/tools/dls-image-exporter/": [],
+  "/tools/homenote-notes/": [],
+  "/tools/laplaceanalyser-notes/": [],
+  "/tools/otucalendar-notes/": [],
+  "/tools/prayercalendar-notes/": [],
+  "/tools/prereqflow-notes/": [],
+  "/tools/satisfactorytools-notes/": []
+}

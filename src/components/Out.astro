@@ -1,0 +1,25 @@
+---
+/* The last lines of every page but the home page: where to go next, and how to reach me. */
+import { loadSite } from "../lib/site.ts";
+import { closingSentence, contactSentence } from "../lib/links.ts";
+import type { Page } from "../lib/tree.ts";
+
+interface Props {
+  /** The write-up to read next. */
+  next?: Page | null;
+  /** The list this page is part of. */
+  up?: Page | null;
+  /** Ends with the closing line from site.config.yaml instead of the plain contact sentence. */
+  closing?: boolean;
+}
+const { next, up, closing } = Astro.props;
+const { config } = await loadSite();
+const contact = closing ? closingSentence(config.closing, config.contact) : contactSentence(config.contact);
+---
+{(next || up || contact) && (
+  <footer class="out" id="contact">
+    {next && <p>Next: <a href={next.url}>{next.fm.title}</a>.</p>}
+    {up && <p><a href={up.url}>All the {up.fm.title.toLowerCase()}</a></p>}
+    {contact && <p set:html={contact} />}
+  </footer>
+)}

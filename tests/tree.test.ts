@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildTree, listed } from "../src/lib/tree.ts";
+import { buildTree, checkFields, listed, nextPage } from "../src/lib/tree.ts";
 import { readFixture, tree, page } from "./helpers.ts";
 
 const basic = (includeDrafts = false) => buildTree({ ...readFixture("basic"), reservedSlugs: ["prereqflow", "otucalendar"], includeDrafts });
@@ -14,7 +14,7 @@ test("folders become nested pages with URLs from their paths", () => {
   assert.equal(deep.depth, 3);
   assert.deepEqual(titles([deep.parent!, deep.parent!.parent!, deep.parent!.parent!.parent!]), ["Sub A", "Alpha DSP", "Projects"]);
   assert.ok(t.home);
-  assert.match(t.home!.body, /Home extra/);
+  assert.equal(t.home!.body.trim(), "Home extra.", "settings with nothing in them are still settings, not two rules");
 });
 
 test("siblings sort by order, then title A→Z; pages without order go last", () => {
@@ -43,6 +43,11 @@ test("banners: frontmatter wins, otherwise banner.<ext> in the folder by extensi
   assert.equal(t.bySlug.get("projects/alpha-dsp")!.banner, "content/projects/alpha-dsp/art/cover.png");
   assert.equal(t.bySlug.get("projects/beta-cpu")!.banner, "content/projects/beta-cpu/banner.png");
   assert.equal(t.bySlug.get("tools")!.banner, null);
+});
+
+test("banner: false hides a banner that is in the folder", () => {
+  const t = tree({ "content/a/index.md": page("A", "banner: false\n") }, { assets: ["content/a/banner.png"] });
+  assert.equal(t.bySlug.get("a")!.banner, null);
 });
 
 test("a missing explicit banner names the file and the path", () => {
@@ -78,9 +83,14 @@ test("structure mistakes get a message that says how to fix them", () => {
 test("frontmatter errors name the file and the field", () => {
   const cases: [string, RegExp][] = [
     ["order: ten\n", /content\/a\/index\.md: frontmatter problem:\n {2}order must be a number/],
-    ["children: grid\n", /children must be cards, list or none/],
+    ["children: grid\n", /children must be cards, list, none, log or groups/],
     ["hidden: yes please\n", /hidden must be true or false/],
     ["tittle: Oops\n", /unknown field "tittle" \(allowed: title, /],
+    ["status: done\n", /status must be built, building or planned/],
+    ["marked: yep\n", /marked must be true or false/],
+    ["live: example.com\n", /live must be a full address starting with https/],
+    ["code: http://example.com\n", /code must be a full address starting with https/],
+    ["banner: true\n", /banner must be the path of an image, or false to show none/],
     ["date: 14/09/2026\n", /date must look like 2026-09-14/],
   ];
   for (const [extra, re] of cases) assert.throws(() => tree({ "content/a/index.md": page("A", extra) }), re, extra);
@@ -97,4 +107,32 @@ test("a page font must exist in the registry", () => {
 test("dates come out as YYYY-MM-DD strings", () => {
   const t = tree({ "content/a/index.md": page("A", "date: 2026-09-14\n") });
   assert.equal(t.bySlug.get("a")!.fm.date, "2026-09-14");
+});
+
+test("next and group must name something that exists; two marked pages get a warning", () => {
+  const warned: string[] = [];
+  const check = (md: Record<string, string>) => checkFields(tree(md), ["web"], (m) => warned.push(m));
+  assert.throws(() => check({ "content/a/index.md": page("A", "next: /b/\n") }), /content\/a\/index\.md: next points to "\/b\/", but there is no page at that address/);
+  assert.throws(() => check({ "content/a/index.md": page("A", "group: apps\n") }), /content\/a\/index\.md: group "apps" isn't in groups in site\.config\.yaml \(have: web\)/);
+  check({ "content/a/index.md": page("A"), "content/a/x/index.md": page("X", "marked: true\ngroup: web\n"), "content/a/y/index.md": page("Y", "marked: true\nnext: /a/x\n") });
+  assert.equal(warned.length, 1);
+  assert.match(warned[0], /Only the first in page order, a\/x, is marked/);
+});
+
+test("the page to read next: `next`, or the one after it in a log, and the first after the last", () => {
+  const md = {
+    "content/a/index.md": page("A", "children: log\n"),
+    "content/a/one/index.md": page("One", "order: 1\n"),
+    "content/a/two/index.md": page("Two", "order: 2\nstatus: building\n"),
+    "content/a/three/index.md": page("Three", "order: 3\nstatus: planned\n"),
+    "content/a/four/index.md": page("Four", "order: 4\nnext: /b/\n"),
+    "content/b/index.md": page("B"),
+    "content/b/only/index.md": page("Only"),
+  };
+  const t = tree(md);
+  const after = (slug: string) => nextPage(t, t.bySlug.get(slug)!)?.slug ?? null;
+  assert.equal(after("a/one"), "a/two");
+  assert.equal(after("a/two"), "a/four", "nothing to read on a planned page yet");
+  assert.equal(after("a/four"), "b");
+  assert.equal(after("b/only"), null, "only a log's pages follow one another");
 });

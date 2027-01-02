@@ -1,16 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 280" width="620" height="280" role="img" aria-labelledby="t d">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 0 652 292" width="652" height="292" role="img" aria-labelledby="t d">
   <title id="t">Full adder</title>
   <desc id="d">A and B go into XOR 1 and AND 1. XOR 1's output and Cin go into XOR 2, whose output is S, and into AND 2. AND 1 and AND 2 go into an OR gate, whose output is Cout.</desc>
-  <!-- Mid-tone colours on a transparent background, so it reads on dark and light themes. -->
+  <!-- Light lines on a transparent background: the site puts pictures on a dark grey plate. -->
   <defs>
     <style>
-      .w { fill: none; stroke: #7b8598; stroke-width: 2; stroke-linejoin: round; }
-      .g { fill: rgba(143, 153, 171, 0.08); stroke: #7d95dc; stroke-width: 2.5; stroke-linejoin: round; }
-      .c { fill: none; stroke: #d48f52; stroke-width: 2; stroke-linejoin: round; }
-      .dot { fill: #7b8598; }
-      text { font-family: ui-monospace, Menlo, Consolas, "Liberation Mono", monospace; font-size: 15px; fill: #7b8598; }
-      .io { font-size: 18px; font-weight: 700; fill: #7b8598; }
-      .lbl { font-size: 12px; fill: #7b8598; }
+      .w { fill: none; stroke: #c9cbcd; stroke-width: 2; stroke-linejoin: round; }
+      .g { fill: #424344; stroke: #ffffff; stroke-width: 2.5; stroke-linejoin: round; }
+      .c { fill: none; stroke: #ffb066; stroke-width: 2; stroke-linejoin: round; }
+      .dot { fill: #c9cbcd; }
+      text { font-family: system-ui, sans-serif; font-size: 15px; fill: #ffffff; }
+      .io { font-size: 18px; font-weight: 700; fill: #ffffff; }
+      .lbl { font-size: 12px; fill: #ffffff; }
     </style>
   </defs>
 

@@ -1,69 +1,67 @@
 ---
 import { loadSite } from "../lib/site.ts";
-import Sidebar from "../components/Sidebar.astro";
-import Sky from "../components/Sky.astro";
-import type { Page } from "../lib/tree.ts";
-import "../styles/site.css";
+import { listed, type Page } from "../lib/tree.ts";
+import "../styles/tokens.css";
+import "../styles/text.css";
+import "../styles/layout.css";
+import "../styles/parts.css";
+import "../styles/print.css";
 
 interface Props {
   title: string;
   description?: string;
-  /** The page being shown, for highlighting it in the sidebar. */
+  /** The page being shown, for the part of the site to underline in the header. */
   page?: Page | null;
   font?: string;
-  /** "home" | "page" | "none": which typing sequence runs. */
-  typing?: "home" | "page" | "none";
+  home?: boolean;
 }
 
-const { title, description, page = null, font, typing = "none" } = Astro.props;
-const site = await loadSite();
-const { config } = site;
-const fontName = font ?? config.fonts.default;
-// The upright files of the page's text face and of the code face: every page uses both
-// (the wordmark and the typed Markdown are set in the code face). Italics load when used.
-const upright = (name: string) => Object.entries(config.fonts.registry[name].files).filter(([k]) => !k.endsWith("italic")).map(([, src]) => src);
-const preload = [...new Set([...upright(fontName), ...upright(config.fonts.code)])];
-const isHome = typing === "home";
-const fullTitle = isHome ? `${config.wordmark.left}/${config.wordmark.right}` : `${title} · ${config.wordmark.left}/${config.wordmark.right}`;
+const { title, description, page = null, font, home = false } = Astro.props;
+const { config, tree, pages, rendered, home: log } = await loadSite();
+const { registry, text } = config.fonts;
+// Only the upright text face is on every page; italics, code and maths load when used.
+const preload = Object.entries(registry[font ?? text].files).filter(([k]) => !k.endsWith("italic")).slice(0, 1).map(([, src]) => src);
+const root = page?.slug.split("/")[0];
+const blocks = page ? rendered.get(page.slug)! : home ? log : [];
+const hasMermaid = blocks.some((b) => b.html.includes("bleed mermaid"));
+const hasContact = Object.values(config.contact).some(Boolean);
 const canonical = new URL(Astro.url.pathname, Astro.site);
-// Scripts only from this site; style attributes are allowed because KaTeX and the
-// code highlighter position and colour things with them. Nothing is fetched at runtime.
+// Scripts only from this site; style attributes are allowed because the maths, the
+// diagrams and the settling table size things with them. Nothing is fetched at runtime.
 const csp = "default-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; font-src 'self'; img-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'; manifest-src 'none'";
 ---
 <!doctype html>
-<html lang="en" data-theme="dark" data-font={fontName} data-typing={typing}>
+<html lang="en" data-font={font}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 {import.meta.env.PROD && <meta http-equiv="Content-Security-Policy" content={csp}>}
 <meta name="referrer" content="no-referrer">
-<title>{fullTitle}</title>
+<title>{home ? config.wordmark : `${title} · ${config.wordmark}`}</title>
 <meta name="description" content={description || config.description}>
 <meta name="author" content="areeb">
 <link rel="canonical" href={canonical}>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 {preload.map((href) => <link rel="preload" href={href} as="font" type="font/woff2" crossorigin>)}
-<!-- Shared with PrereqFlow, OTU Calendar, Satisfactory Tools and Prayer Calendar (public/design/): the master palette and its
-     themes, the settings panel and the night sky, and the visitor's saved settings. -->
-<link rel="stylesheet" href="/design/tokens.css">
-<link rel="stylesheet" href="/design/ui.css">
+<script is:inline src="/js/scheme.js"></script>
 <link rel="stylesheet" href="/fonts.css">
-<script is:inline src="/design/theme.js"></script>
-<script is:inline src="/js/boot.js"></script>
-<script is:inline src="/design/ui.js" defer></script>
-<slot name="head" />
+{hasMermaid && <link rel="stylesheet" href="/diagrams.css">}
 </head>
 <body>
-<a class="skip" href="#main">Skip to content</a>
-<Sky />
-<div class="shell" id="shell">
-  <Sidebar current={page} />
-  <main class="main" id="main">
-    <slot />
-  </main>
-</div>
+<a class="skip" href="#main">Skip to the text</a>
+<header class:list={["top", home && "athome"]}>
+  {home ? <span class="home"></span> : <a class="home" href="/" aria-label={`${config.wordmark}, home`}>{config.wordmark}</a>}
+  <nav aria-label="Site">
+    {listed(tree.roots).map((p) => <a href={p.url} aria-current={p.slug === root ? "true" : undefined}>{p.fm.title}</a>)}
+    {hasContact && <a href="#contact">Contact</a>}
+  </nav>
+  <button class="switch" type="button" role="switch" aria-label="Dark" aria-checked="false"><span class="word">Dark</span><i></i></button>
+</header>
+<main id="main" tabindex="-1">
+  <slot />
+</main>
 <script>
-  import "../client/typing.js";
+  import "../client/page.js";
 </script>
 </body>
 </html>

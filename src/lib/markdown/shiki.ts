@@ -1,30 +1,20 @@
 import { createHighlighter, type HighlighterGeneric, type ThemeRegistration } from "shiki";
 import type { Element, ElementContent } from "hast";
+import { parseMeta } from "./meta.ts";
 
-/* The code theme. Colours are CSS variables, mapped to the site tokens in
- * src/styles/code.css, so code blocks always match the sheet they sit on. */
-const v = (name: string) => `var(--code-${name})`;
-export const SITE_THEME: ThemeRegistration = {
-  name: "site-night",
-  type: "dark",
-  colors: { "editor.background": v("bg"), "editor.foreground": v("fg") },
+/* Shiki finds the keywords and the comments; that's all the highlighting there is. Colour
+ * means "look here" on this site, so keywords are bold and comments are italic. The two
+ * colours below are only markers, turned into classes in codeBlock(). */
+const KEYWORD = "#00000a", COMMENT = "#00000b";
+const MARKERS: ThemeRegistration = {
+  name: "marks",
+  type: "light",
+  colors: { "editor.background": "#ffffff", "editor.foreground": "#000000" },
   settings: [
-    { settings: { foreground: v("fg"), background: v("bg") } },
-    { scope: ["comment", "punctuation.definition.comment", "string.comment"], settings: { foreground: v("comment") } },
-    { scope: ["keyword", "storage", "storage.type", "storage.modifier", "keyword.control", "keyword.other", "variable.language.this", "support.type.property-name.json"], settings: { foreground: v("keyword") } },
-    { scope: ["keyword.operator", "punctuation", "meta.brace", "punctuation.separator", "punctuation.terminator"], settings: { foreground: v("punct") } },
-    { scope: ["string", "string.quoted", "markup.inline.raw", "string.template"], settings: { foreground: v("string") } },
-    { scope: ["constant.numeric", "constant.language", "constant.character", "constant.other", "support.constant", "keyword.other.unit", "constant.numeric.integer", "constant.numeric.decimal"], settings: { foreground: v("number") } },
-    { scope: ["entity.name.type", "entity.name.class", "support.type", "support.class", "storage.type.primitive", "entity.name.type.module", "storage.type.built-in"], settings: { foreground: v("type") } },
-    { scope: ["entity.name.function", "support.function", "meta.function-call", "variable.function", "entity.name.tag"], settings: { foreground: v("func") } },
-    { scope: ["variable.parameter", "meta.parameter", "entity.other.attribute-name"], settings: { foreground: v("param") } },
-    { scope: ["meta.preprocessor", "keyword.control.directive", "entity.name.function.preprocessor", "keyword.control.compiler", "constant.other.preprocessor", "punctuation.definition.directive", "meta.directive", "keyword.other.directive"], settings: { foreground: v("macro") } },
-    { scope: ["variable", "variable.other", "entity.name.variable", "support.variable"], settings: { foreground: v("var") } },
-    { scope: ["entity.name.section", "markup.heading", "entity.name.tag.yaml"], settings: { foreground: v("keyword"), fontStyle: "bold" } },
-    { scope: ["markup.bold"], settings: { fontStyle: "bold" } },
-    { scope: ["markup.inserted"], settings: { foreground: v("inserted") } },
-    { scope: ["markup.deleted"], settings: { foreground: v("deleted") } },
-    { scope: ["invalid", "invalid.illegal"], settings: { foreground: v("deleted") } },
+    { settings: { foreground: "#000000", background: "#ffffff" } },
+    { scope: ["keyword", "storage", "storage.type", "storage.modifier", "keyword.control", "keyword.other"], settings: { foreground: KEYWORD } },
+    { scope: ["keyword.operator", "keyword.other.unit"], settings: { foreground: "#000000" } },
+    { scope: ["comment", "punctuation.definition.comment", "string.comment"], settings: { foreground: COMMENT } },
   ],
 };
 
@@ -40,62 +30,52 @@ export const ALIASES: Record<string, string> = {
   yml: "yaml", h: "c", hpp: "cpp", "c++": "cpp", js: "javascript", ts: "typescript", md: "markdown", make: "makefile",
 };
 
+/** What the line above the code calls each language. */
+const NAMES: Record<string, string> = {
+  verilog: "Verilog", "system-verilog": "SystemVerilog", vhdl: "VHDL", c: "C", cpp: "C++", python: "Python", matlab: "MATLAB", asm: "Assembly",
+  tcl: "Tcl", bash: "Shell", json: "JSON", yaml: "YAML", diff: "Diff", markdown: "Markdown", javascript: "JavaScript", typescript: "TypeScript",
+  html: "HTML", css: "CSS", toml: "TOML", makefile: "Makefile", ini: "INI",
+};
+const PLAIN = ["", "text", "txt", "plain", "plaintext"];
+
 let highlighter: HighlighterGeneric<any, any> | null = null;
 export async function loadHighlighter() {
-  highlighter ??= await createHighlighter({ themes: [SITE_THEME], langs: LANGS });
+  highlighter ??= await createHighlighter({ themes: [MARKERS], langs: LANGS });
   return highlighter;
-}
-
-/** Parses the text after the language in a fence: `title="alu.v" {1,4-6}`. */
-export function parseMeta(meta: string | null): { title: string | null; lines: Set<number> } {
-  const lines = new Set<number>();
-  const title = meta ? /\btitle=(?:"([^"]*)"|'([^']*)'|(\S+))/.exec(meta) : null;
-  const ranges = meta ? /\{([\d,\s-]+)\}/.exec(meta) : null;
-  if (ranges) {
-    for (const part of ranges[1].split(",")) {
-      const [a, b] = part.trim().split("-").map((n) => parseInt(n, 10));
-      if (Number.isNaN(a)) continue;
-      for (let i = a; i <= (Number.isNaN(b) || b === undefined ? a : b); i++) lines.add(i);
-    }
-  }
-  return { title: title ? (title[1] ?? title[2] ?? title[3]) : null, lines };
 }
 
 const el = (tagName: string, properties: Record<string, unknown>, children: ElementContent[] = []): Element => ({ type: "element", tagName, properties: properties as any, children });
 const text = (value: string): ElementContent => ({ type: "text", value });
 
 /**
- * A highlighted code block as a figure: a header with the language label, optional
- * file name and a copy button (shown by JS), then Shiki's <pre>.
+ * A code block: a line naming the language and the file, if it has either, and Copy (shown
+ * by the script). Each line is its own element, so a marked one fills the whole width.
  */
 export function codeBlock(code: string, langIn: string | null, meta: string | null, warn: (msg: string) => void = () => {}): Element {
   if (!highlighter) throw new Error("loadHighlighter() must run before rendering code");
   const raw = (langIn ?? "").trim();
   const id = ALIASES[raw] ?? raw;
-  const known = id && highlighter.getLoadedLanguages().includes(id);
-  if (raw && !known && !["text", "txt", "plain", "plaintext"].includes(raw)) warn(`no syntax highlighting for "${raw}"; showing it as plain text. Supported: ${LANGS.join(", ")}`);
+  const known = !!id && highlighter.getLoadedLanguages().includes(id);
+  const plain = PLAIN.includes(raw);
+  if (!known && !plain) warn(`no syntax highlighting for "${raw}"; showing it as plain text. Supported: ${LANGS.join(", ")}`);
   const { title, lines } = parseMeta(meta);
-  const root = highlighter.codeToHast(code.replace(/\n$/, ""), {
-    lang: known ? id : "text",
-    theme: "site-night",
-    transformers: [
-      {
-        line(node, n) {
-          if (lines.has(n)) this.addClassToHast(node, "hl");
-        },
-        pre(node) {
-          delete node.properties.style; // colours come from code.css
-          node.properties.tabindex = "0";
-        },
-      },
-    ],
+  const { tokens } = highlighter.codeToTokens(code.replace(/\n$/, ""), { lang: known ? id : "text", theme: "marks" });
+  const rows = tokens.map((line, i) => {
+    const spans = line.map((t): ElementContent => {
+      const c = t.color?.toLowerCase();
+      const cls = c === KEYWORD ? "k" : c === COMMENT ? "cm" : "";
+      return cls && t.content.trim() ? el("span", { className: [cls] }, [text(t.content)]) : text(t.content);
+    });
+    // the line break keeps selected text in lines; the last line needs none
+    return el("span", { className: lines.has(i + 1) ? ["l", "hit"] : ["l"] }, [...spans, ...(i < tokens.length - 1 ? [text("\n")] : [])]);
   });
-  const pre = root.children[0] as Element;
-  const label = raw || "text";
-  const head = el("figcaption", { className: ["code-head"] }, [
-    el("span", { className: ["lbl"] }, [text(label)]),
-    ...(title ? [el("span", { className: ["code-file"] }, [text(title)])] : []),
-    el("button", { className: ["copy"], type: "button", hidden: true, ariaLabel: `Copy ${title ?? label} code` }, [text("copy")]),
+  const label = known ? NAMES[id] : plain ? "" : raw;
+  const name = title ?? (label || "code");
+  const copy = el("button", { className: ["act", "copy"], type: "button", hidden: true, ariaLabel: `Copy: ${name}` }, [text("Copy")]);
+  const head = el("figcaption", {}, [
+    el("span", {}, [...(label ? [text(title ? `${label}, ` : label)] : []), ...(title ? [el("code", {}, [text(title)])] : [])]),
+    copy,
   ]);
-  return el("figure", { className: ["code"], dataLang: label }, [head, pre]);
+  const pre = el("pre", {}, [el("code", {}, rows)]);
+  return el("figure", { className: label || title ? ["code"] : ["code", "plain"] }, [head, el("div", { className: ["roll"] }, [el("div", { className: ["strip"] }, [pre]), el("div", { className: ["track"], ariaHidden: "true" }, [el("i", {})])])]);
 }

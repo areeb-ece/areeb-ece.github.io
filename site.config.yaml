@@ -1,45 +1,56 @@
-# Site-wide settings. Everything about the home page and the site chrome lives here.
-# See CONTENT_GUIDE.md for what each field does.
+# Site-wide settings: the home page's opening, how to reach you, the tool groups and the
+# fonts. See CONTENT_GUIDE.md for what each field does.
 
-# The name at the top of the sidebar, rendered like OTU/CALENDAR.
-wordmark: { left: AREEB, right: ECE }
+# The site's name, at the top left of every page but the home page.
+wordmark: areeb
 
-# Big heading on the home page. It types itself out on your first visit.
+# Big heading on the home page.
 title: "Hi, I'm areeb."
 
 # Text under the title. Markdown works: **bold**, [links](https://example.com), `code`.
 intro: >-
-  I'm a 2nd year electrical engineering student. My interests are in
-  **digital logic and FPGA design**, **computer hardware**, and **audio DSP**.
+  I'm a 2nd year electrical engineering student at Ontario Tech University. My interests
+  are in **digital logic and FPGA design**, **computer hardware**, and **audio DSP**.
 
 # One-line summary for search engines and link previews of the home page.
 description: Projects and tools by areeb, an electrical engineering student at Ontario Tech University.
 
-# Contact panel on the home page. Add, remove or reorder freely.
-# icon is a path to an SVG in public/ (e.g. public/icons/github.svg → /icons/github.svg).
-links:
-  - { label: LinkedIn, href: "https://www.linkedin.com/in/areeb-hossain/", icon: /icons/linkedin.svg }
-  - { label: GitHub,   href: "https://github.com/areeb-ece",              icon: /icons/github.svg }
-  - { label: Email,    href: "mailto:areeb0811@gmail.com",                icon: /icons/email.svg }
+# How to reach you. Leave one out and it disappears from every sentence.
+contact:
+  email: areeb0811@gmail.com
+  linkedin: https://www.linkedin.com/in/areeb-hossain/
+  github: https://github.com/areeb-ece
 
-# Fonts. To add one: drop the .woff2 files into public/fonts/ and add an entry under
-# registry. Use it everywhere with `default`, for code (and the typed Markdown, the
-# wordmark and table figures) with `code`, or on a single page with `font: <name>` in
-# that page's frontmatter. Keys are weights (or a range, for variable fonts); put
-# "italic" after one for italics.
+# The last line of every write-up. {email}, {linkedin} and {github} become links.
+closing: "If you're hiring for this kind of work, {email} or find me on {linkedin}. My code is on {github}."
+
+# The groups on the Tools page, in order. A tool joins one with `group:` in its page.
+groups:
+  ontario-tech:
+    title: Linked, for Ontario Tech students
+    text: "==These share data in your browser==: your timetable creates the courses, and your grades show up on your prerequisite chart."
+    linked: true # draws the line that joins them
+    # The same thing said on each of their own pages. {others} becomes links to the other tools.
+    pageText: "==Linked with== {others}: your timetable creates the courses, and your grades show up on your prerequisite chart."
+  browser:
+    title: In your browser
+  code:
+    title: Code to run yourself
+
+# Fonts. The site's own are built in, so this only names them. To use another: put the
+# .woff2 files in public/fonts/, add an entry under `registry`, then name it here or, for
+# a single page, with `font: <name>` in that page.
 fonts:
-  default: libre-franklin
-  code: mononoki
-  registry:
-    libre-franklin:
-      # Variable fonts: one file per style covers every weight from 400 to 800.
-      files: { 400-800: /fonts/LibreFranklin-Var.woff2, 400-800italic: /fonts/LibreFranklin-Italic-Var.woff2 }
-      fallback: 'system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif'
-    mononoki:
-      files: { 400: /fonts/mononoki-Regular.woff2, 700: /fonts/mononoki-Bold.woff2 }
-      fallback: 'ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace'
+  text: atkinson
+  code: atkinson-mono
+  math: fira-math
+  # registry:
+  #   my-font:
+  #     # Keys are weights, or a range for a variable font; put "italic" after one for italics.
+  #     files: { 400: /fonts/MyFont-Regular.woff2, 700: /fonts/MyFont-Bold.woff2 }
+  #     fallback: 'system-ui, sans-serif'
 
 # Top-level folder names the portfolio must never use, because another site
 # already lives at that address (areeb-ece.github.io/prereqflow/, /otucalendar/,
-# /satisfactorytools/, /PrayerCalendar/, /LaplaceAnalyser/, /CubeTrace/ and /HomeNote/).
-reservedSlugs: [prereqflow, otucalendar, satisfactorytools, prayercalendar, laplaceanalyser, cubetrace, homenote]
+# /GPATools/, /satisfactorytools/, /PrayerCalendar/, /LaplaceAnalyser/, /CubeTrace/ and /HomeNote/).
+reservedSlugs: [prereqflow, otucalendar, gpatools, satisfactorytools, prayercalendar, laplaceanalyser, cubetrace, homenote]
