@@ -15,6 +15,7 @@
   .page > .flow, .page > .intro { margin-left: 0 !important; }
   .flow > *, .log .body > * { max-width: none !important; }
 
+  .btn { background: none !important; color: #000 !important; }
   .strip { overflow: visible; }
   .fig .plate { background: none; width: auto !important; }
   .fig img { width: auto !important; max-width: 100% !important; height: auto !important; max-height: 130mm; }

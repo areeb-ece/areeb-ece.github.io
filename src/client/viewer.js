@@ -21,7 +21,7 @@ function picture(src) {
     svg.removeAttribute("style");
     svg.setAttribute("width", W);
     svg.setAttribute("height", H);
-    svg.classList.add(...[...src.closest("figure").classList].filter((c) => c === "wavedrom"));
+    svg.classList.add(...[...src.closest("figure").classList].filter((c) => c === "wavedrom" || c === "mermaid"));
     return [svg, W, H, 3];
   }
   const { full, w, h } = src.dataset, big = full && matchMedia("(min-width: 1120px)").matches;
@@ -37,7 +37,8 @@ function picture(src) {
     loaded.src = full;
     loaded.decode().then(swap, swap);
   }
-  return [img, W, H, W < 600 ? 3 : 1];
+  // a drawing stays sharp at any size, and nothing opens smaller than it is on the page
+  return [img, W, H, Math.max(W < 600 || /\.svg$/.test(img.src) ? 3 : 1, src.clientWidth / W)];
 }
 
 export function openViewer(figure) {

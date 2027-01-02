@@ -57,7 +57,7 @@ td.r, th.r { white-space: nowrap; }
 
 /* ── Code ─────────────────────────────────────────────────── */
 .code { position: relative; background: var(--code); }
-.code figcaption { padding: .5rem .875rem; border-bottom: 1px solid var(--rule); align-items: center; }
+.code figcaption { flex-wrap: nowrap; padding: .5rem .875rem; border-bottom: 1px solid var(--rule); align-items: center; }
 .code figcaption .act { align-self: center; margin-top: 0; justify-content: flex-end; }
 .code figcaption code { background: none; padding: 0; font-size: 1em; }
 .code pre { font: 400 var(--t-s)/1.5rem var(--mono); padding: .75rem 0; tab-size: 2; }
@@ -134,6 +134,8 @@ dialog::backdrop { background: var(--scrim); }
 .viewer .cap { padding: .6rem max(1rem, env(safe-area-inset-left)) calc(.6rem + env(safe-area-inset-bottom, 0px)); background: var(--view); font-size: var(--t-s); line-height: var(--lh-s); position: relative; z-index: 1; }
 
 @media (max-width: 599.98px) {
+  /* no room for Copy beside the code: it gets its own line, as in a block with a name */
+  .code.plain figcaption { position: static; justify-content: flex-end; border-bottom: 1px solid var(--rule); }
   /* a very wide picture stays readable and scrolls; the rest fit the width */
   .fig.pan img { height: 12.5rem; width: auto; max-width: none; }
   .fig.pan .plate { width: max-content; }

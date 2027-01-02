@@ -69,12 +69,19 @@ if (heads.length) {
   bar.addEventListener("click", () => sheet.showModal());
   sheet.addEventListener("click", (e) => { if (e.target === sheet && e.clientY < sheet.getBoundingClientRect().top) sheet.close(); });
 }
+function aim(hash) {
+  from = scrollY;
+  aimed = heads.findIndex((h) => "#" + h.id === decodeURIComponent(hash));
+  soon();
+}
 function spy() {
   if (!heads.length) return;
   const line = innerHeight * 0.3, tops = heads.map((h) => h.getBoundingClientRect().top);
   const end = ($(".out") ?? $("article")).getBoundingClientRect()[$(".out") ? "top" : "bottom"];
   const atEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 4;
-  if (!atEnd && scrollY !== from) aimed = -1; // some browsers scroll a frame after the click
+  // it counts until you scroll away from it; some browsers only get there a frame later
+  if (atEnd || Math.abs(tops[aimed]) < line) from = -1;
+  else if (scrollY !== from) aimed = -1;
   const at = atEnd && aimed >= 0 ? aimed : atEnd ? tops.length - 1 : tops.findLastIndex((t) => t <= line);
   const length = tops.map((t, i) => Math.max(1, (tops[i + 1] ?? end) - t));
   const rows = $$(".rail .toc li");
@@ -93,6 +100,8 @@ function spy() {
 let due = false;
 const soon = () => { if (!due) { due = true; requestAnimationFrame(() => { due = false; spy(); }); } };
 addEventListener("scroll", soon, { passive: true });
+addEventListener("hashchange", () => aim(location.hash));
+aim(location.hash);
 new ResizeObserver(() => { measure(); spy(); }).observe($("main"));
 document.fonts?.ready.then(() => { measure(); spy(); });
 
@@ -114,9 +123,7 @@ document.addEventListener("click", (e) => {
   const hash = t.matches("a") && t.getAttribute("href")?.startsWith("#") && t.hash;
   if (!hash) return;
   if (t.matches(".self")) copy(t.href, t, "Link copied");
-  from = scrollY;
-  aimed = heads.findIndex((h) => "#" + h.id === decodeURIComponent(hash));
-  soon();
+  aim(hash);
   if (sheet?.contains(t)) {
     // the browser would put focus back on the bar: send it to the section instead
     sheet.close();

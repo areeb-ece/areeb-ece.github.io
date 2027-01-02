@@ -274,6 +274,12 @@ try {
       const at = await page.evaluate((i) => { const c = document.querySelector(".rail .cursor").getBoundingClientRect(), li = document.querySelectorAll(".rail .toc li")[i].getBoundingClientRect(); return c.top >= li.top - 2 && c.bottom <= li.bottom + 2; }, i);
       assert.ok(at, "and the cursor line is on it");
     }
+    const short = heads.length - 2;
+    await page.goto(base + "/projects/");
+    await page.goto(base + `/projects/alu/#${heads[short]}`);
+    await page.waitForFunction((i) => document.querySelectorAll(".rail .toc li")[i].querySelector(".seg.on"), short);
+    await page.waitForTimeout(300);
+    assert.deepEqual(await on(), [short], "a link straight to a short section near the end marks that one");
     await page.evaluate(() => scrollTo(0, 0));
     await page.waitForFunction(() => !document.querySelector(".rail .seg.on"));
     await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
@@ -318,6 +324,8 @@ try {
       await b.scrollIntoViewIfNeeded();
       await b.click();
       assert.ok(await page.isVisible("dialog.viewer"));
+      const onPage = await f.$eval("img, svg", (e) => e.getBoundingClientRect().width);
+      assert.ok((await page.$eval("dialog.viewer .stage > *", (e) => e.getBoundingClientRect().width)) > onPage - 1, "no smaller than it is on the page");
       const fits = await page.$eval("dialog.viewer .stage", (s) => { const a = s.getBoundingClientRect(), b = s.firstElementChild.getBoundingClientRect(); return b.width <= a.width + 1 && b.height <= a.height + 1; });
       assert.ok(fits, "it opens with the whole picture in view");
       assert.ok((await page.textContent("dialog.viewer .cap")).length > 3, "and says what it is");
@@ -358,6 +366,8 @@ try {
     for (const kind of ["mermaid", "wavedrom"]) {
       await page.click(`figure.${kind} button[data-zoom]`);
       assert.ok(await page.$eval("dialog.viewer .stage svg", (s) => s.getBoundingClientRect().width > 300), `${kind}: diagrams enlarge too`);
+      const look = (s) => page.$$eval(`${s} rect`, (rs) => [...new Set(rs.map((r) => { const c = getComputedStyle(r); return [c.rx, c.filter, c.fill, c.stroke].join(); }))].sort());
+      assert.deepEqual(await look("dialog.viewer .stage"), await look(`figure.${kind}:has(button[data-zoom])`), `${kind}: looking as it does on the page`);
       await page.keyboard.press("Escape");
     }
     ok(`viewer: all ${figures.length} ALU pictures and the diagrams open whole, zoom by button, wheel and key, drag, and give the focus back`);
@@ -546,8 +556,39 @@ try {
         assert.deepEqual(s, { w: width, clipped: [], navOverlaps: false, short: [] }, `${url} at ${width} px`);
       }
     }
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(base + "/_kitchen-sink/");
+      const bad = await page.$$eval("figure.code", (fs) => fs.filter((f) => { const c = f.querySelector("figcaption").getBoundingClientRect(), p = f.querySelector("pre").getBoundingClientRect(), b = f.getBoundingClientRect(); return c.bottom > p.top + 1 || c.height > 64 || p.bottom > b.bottom + 1; }).map((f) => f.textContent.slice(0, 30)));
+      assert.deepEqual(bad, [], `${width} px: Copy has its own line, one line tall, above the code`);
+    }
     await ctx.close();
     ok("widths: 320 to 2,000 px, no page scrolls sideways, nothing is cut off, targets stay 44 px tall");
+  });
+
+  // ── the keyboard never goes under the contents bar ───────────────────
+  checks.push(async () => {
+    for (const width of [390, 800]) {
+      const ctx = await context({ viewport: { width, height: 800 }, reducedMotion: "reduce" });
+      const page = await ctx.newPage();
+      for (const url of ["/projects/roadmap/", "/_kitchen-sink/", "/projects/alu/"]) {
+        await page.goto(base + url);
+        await settle(page);
+        const n = await page.$$eval("main a[href], main button, main [tabindex='0']", (es) => es.length);
+        for (let i = 0; i < n + 8; i++) {
+          await page.keyboard.press("Tab");
+          const hidden = await page.evaluate(() => {
+            const el = document.activeElement, bar = document.querySelector(".bar");
+            if (!el.closest("main") || el.closest(".bar")) return null;
+            const r = el.getBoundingClientRect(), b = bar.getBoundingClientRect();
+            return r.bottom > b.top + 1 && r.top < b.bottom && r.height < 400 ? el.outerHTML.slice(0, 90) : null;
+          });
+          assert.equal(hidden, null, `${url} at ${width} px: covered by the bar`);
+        }
+      }
+      await ctx.close();
+    }
+    ok("keyboard: nothing that takes the focus ends up behind the contents bar");
   });
 
   // ── paper ─────────────────────────────────────────────────────────────
@@ -564,6 +605,8 @@ try {
     assert.deepEqual(shown, [], "and without its controls");
     const wide = await page.$$eval("article img, article svg:not(.icon), article table", (es) => es.filter((e) => e.getBoundingClientRect().right > innerWidth + 1).map((e) => e.outerHTML.slice(0, 90)));
     assert.deepEqual(wide, [], "every picture fits the paper");
+    await page.goto(base + "/tools/cx68/");
+    assert.deepEqual(await page.$eval(".btn", (b) => [getComputedStyle(b).color, getComputedStyle(b).backgroundColor]), ["rgb(0, 0, 0)", "rgba(0, 0, 0, 0)"], "a button doesn't need its fill, which printers leave out");
     if (IS_CHROMIUM) await page.pdf({ path: path.join(SHOTS, "alu.pdf"), format: "Letter" });
     ok("paper: black on white, no controls, whole pictures");
     await ctx.close();
