@@ -97,7 +97,7 @@ src/lib/figure.ts       figures, strips and their tracks, header images
 src/lib/palette.ts      reads src/styles/tokens.css (tests, Mermaid)
 src/lib/markdown/       pipeline, marks (==…== and {…} settings), settle, math, shiki, mermaid, wavedrom, relaxed-json
 src/pages/              index, [...slug], 404, fonts.css.ts, diagrams.css.ts
-src/components/         Log, ToolList, Write (contents, bar), Out (the last lines)
+src/components/         Log, ToolList, Contents (the bus, the bar, the sheet), Out (the last lines)
 src/client/             page.js: switch, contents, strips, copy, viewer
 src/styles/             tokens, text, layout, parts, print
 src/lib/design.ts       reads public/design/tokens.css (its tests) and colorsToVars (Mermaid)

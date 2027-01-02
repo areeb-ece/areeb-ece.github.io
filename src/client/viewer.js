@@ -31,10 +31,11 @@ function picture(src) {
   img.alt = src.alt;
   img.draggable = false;
   if (big) {
-    // the page's own picture stands in until the big one is ready, and stays if it never is
-    const loaded = new Image();
+    // The page's own picture stands in until the big one is ready, and stays if it never is.
+    // A browser can decline to decode one this size ahead of time and still draw it.
+    const loaded = new Image(), swap = () => loaded.naturalWidth && (img.src = full);
     loaded.src = full;
-    loaded.decode().then(() => (img.src = full), () => {});
+    loaded.decode().then(swap, swap);
   }
   return [img, W, H, W < 600 ? 3 : 1];
 }

@@ -324,9 +324,11 @@ try {
       await page.keyboard.press("Escape");
       assert.ok(await b.evaluate((e) => e === document.activeElement), "Escape closes it and gives the focus back");
     }
+    // as a browser short of memory does
+    await page.evaluate(() => { const decode = Image.prototype.decode; Image.prototype.decode = function () { return decode.call(this).then(() => Promise.reject(new DOMException("too big", "EncodingError"))); }; });
     const big = await page.$("figure:has(img[data-full])");
     await (await big.$("button[data-zoom]")).click();
-    await page.waitForFunction(() => /alu-expanded\./.test(document.querySelector("dialog.viewer img").src), null, { timeout: 30000 });
+    await page.waitForFunction(() => { const i = document.querySelector("dialog.viewer img"); return /alu-expanded\./.test(i.src) && i.naturalWidth === 16000; }, null, { timeout: 30000 });
     const whole = await scale();
     await page.click('[data-z="in"]');
     assert.ok((await scale()) > whole, "+ zooms in");
