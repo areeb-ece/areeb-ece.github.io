@@ -5,9 +5,9 @@
 .skip:focus { top: var(--s2); }
 
 /* ── Header ───────────────────────────────────────────────── */
-.top { display: flex; align-items: center; gap: 0 1.1rem; padding: var(--s2) 1rem; min-height: 3.75rem; }
-.top nav { display: flex; gap: 0 1.1rem; }
-.top a { display: inline-flex; align-items: center; min-height: 2.75rem; text-decoration: none; }
+.top { --gap-x: clamp(.6rem, 20vw - 55px, 1.1rem); display: flex; align-items: flex-start; gap: 0 var(--gap-x); padding: var(--s2) 1rem; min-height: 3.75rem; }
+.top nav { display: flex; flex-wrap: wrap; gap: 0 var(--gap-x); }
+.top a { white-space: nowrap; display: inline-flex; align-items: center; min-height: 2.75rem; text-decoration: none; }
 .top a:hover, .top a[aria-current] { text-decoration: underline; text-decoration-thickness: 2px; text-decoration-color: currentColor; }
 .top .home { font-weight: 650; }
 .athome .home { display: none; }

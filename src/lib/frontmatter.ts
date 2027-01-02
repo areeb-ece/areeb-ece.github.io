@@ -42,13 +42,13 @@ export interface Parsed {
   bodyOffset: number;
 }
 
-const FENCE = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
+const FENCE = /^---[ \t]*\r?\n(?:([\s\S]*?)\r?\n)??---[ \t]*(?:\r?\n|$)/; // the two lines may have nothing between them
 
 export function splitFrontmatter(raw: string): { yaml: string | null; body: string; bodyOffset: number } {
   const text = raw.replace(/^﻿/, "");
   const m = FENCE.exec(text);
   if (!m) return { yaml: null, body: text, bodyOffset: raw.length - text.length };
-  return { yaml: m[1], body: text.slice(m[0].length), bodyOffset: raw.length - text.length + m[0].length };
+  return { yaml: m[1] ?? "", body: text.slice(m[0].length), bodyOffset: raw.length - text.length + m[0].length };
 }
 
 export function parseFrontmatter(raw: string, file: string, opts: { requireTitle?: boolean } = {}): Parsed {

@@ -14,7 +14,7 @@ test("folders become nested pages with URLs from their paths", () => {
   assert.equal(deep.depth, 3);
   assert.deepEqual(titles([deep.parent!, deep.parent!.parent!, deep.parent!.parent!.parent!]), ["Sub A", "Alpha DSP", "Projects"]);
   assert.ok(t.home);
-  assert.match(t.home!.body, /Home extra/);
+  assert.equal(t.home!.body.trim(), "Home extra.", "settings with nothing in them are still settings, not two rules");
 });
 
 test("siblings sort by order, then title A→Z; pages without order go last", () => {
