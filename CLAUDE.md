@@ -15,7 +15,7 @@ if a feature can only be changed by editing code, it isn't finished. Update
   Math for maths. Self-hosted; they come from `fonts` in `site.config.yaml`.
 - **Markdown:** our own unified pipeline (`src/lib/markdown/pipeline.ts`), not Astro's
   Markdown processor (Astro 7 defaults to Sätteri). It uses remark-parse, remark-gfm,
-  remark-math, remark-directive, remark-rehype with custom handlers, rehype-katex and
+  remark-math, remark-directive, remark-rehype with custom handlers, rehype-katex (in `math.ts`) and
   rehype-stringify.
 - **Maths:** KaTeX parses it at build time and the browser draws it as MathML
   (`src/lib/markdown/math.ts`). No KaTeX stylesheet or fonts.
